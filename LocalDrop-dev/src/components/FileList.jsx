@@ -410,6 +410,7 @@ export default function FileList({ files, onRefresh }) {
           hasNext={preview < files.length - 1}
           onPrev={() => setPreview(i => Math.max(0, i - 1))}
           onNext={() => setPreview(i => Math.min(files.length - 1, i + 1))}
+          onFileChanged={() => { setPreview(null); onRefresh(); }}
         />
       )}
     </div>

@@ -32,6 +32,7 @@ from pydantic import BaseModel, field_validator
 UPLOAD_FOLDER      = Path(__file__).parent / "uploads"
 CLIPBOARD_FILE     = Path(__file__).parent / ".clipboard"
 MAX_FILE_SIZE      = int(os.environ.get("LOCALDROP_MAX_MB", 500)) * 1024 * 1024
+_DEFAULT_MAX_MB    = int(os.environ.get("LOCALDROP_MAX_MB", 500))
 APP_PASSWORD: Optional[str] = os.environ.get("LOCALDROP_PASSWORD") or None
 ALLOWED_EXTENSIONS = None   # None = all types; set {"jpg","png",...} to restrict
 PORT               = int(os.environ.get("LOCALDROP_PORT", 8080))
@@ -41,6 +42,37 @@ TOKEN_TTL       = int(os.environ.get("LOCALDROP_TOKEN_TTL_HOURS", 24)) * 3600
 # With Gunicorn multi-worker you need a shared store (Redis / file).
 # For a typical single-machine LAN drop box, one worker is fine.
 _VALID_TOKENS: set[str] = set()
+
+# Runtime-settable global max upload size (overrides _DEFAULT_MAX_MB if set).
+# Stored in .config so it's shared across Gunicorn workers.
+_CONFIG_FILE = Path(__file__).parent / ".config"
+
+
+def _read_config() -> dict:
+    try:
+        if _CONFIG_FILE.exists():
+            return json.loads(_CONFIG_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        pass
+    return {}
+
+
+def _write_config(data: dict) -> None:
+    tmp = _CONFIG_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    tmp.chmod(0o600)
+    tmp.replace(_CONFIG_FILE)
+
+
+def _get_max_mb() -> int:
+    """Global max upload size in MB - from .config file, falls back to env var."""
+    return int(_read_config().get("max_mb", _DEFAULT_MAX_MB))
+
+
+def _set_max_mb(mb: int) -> None:
+    cfg = _read_config()
+    cfg["max_mb"] = mb
+    _write_config(cfg)
 
 
 # ??????????????????????????????????????????????????????????????????
@@ -83,7 +115,7 @@ log.setLevel(logging.INFO)
 log.addHandler(_handler)
 log.addHandler(logging.StreamHandler())
 
-# Separate audit logger — writes session/auth events to logs/audit.log.
+# Separate audit logger - writes session/auth events to logs/audit.log.
 # Defined right here, right after `log`, so any route that calls
 # audit.info(...) always has it available no matter what gets edited
 # above or below this point.
@@ -229,14 +261,51 @@ def file_info(path: Path) -> dict:
 
 
 def list_files(folder: Path = None) -> list:
+    """
+    Returns the latest version of every file in the room, keyed by
+    DISPLAY NAME (not disk name). Falls back to scanning the folder
+    directly for any file with no manifest entry (e.g. files from
+    before versioning was added), so nothing already on disk vanishes.
+    """
     folder = folder or UPLOAD_FOLDER
     if not folder.exists():
         return []
-    return sorted(
-        [file_info(f) for f in folder.iterdir() if f.is_file()],
-        key=lambda x: x["timestamp"],
-        reverse=True,
-    )
+
+    manifest = _manifest_read(folder)
+    results = []
+    seen_disk_names = set()
+
+    for display_name, entry in manifest.items():
+        versions = entry.get("versions", [])
+        if not versions:
+            continue
+        latest = max(versions, key=lambda v: v["version"])
+        disk_path = folder / latest["disk_name"]
+        if not disk_path.is_file():
+            continue
+        info = file_info(disk_path)
+        info["name"]        = display_name      # show display name, not disk name
+        info["disk_name"]   = latest["disk_name"]
+        info["version"]     = latest["version"]
+        info["version_count"] = len(versions)
+        results.append(info)
+        seen_disk_names.add(latest["disk_name"])
+        for v in versions:
+            seen_disk_names.add(v["disk_name"])
+
+    # Backward-compat: surface any file on disk that has no manifest entry
+    for f in folder.iterdir():
+        if not f.is_file() or f.name.startswith('.'):
+            continue
+        if f.name in seen_disk_names:
+            continue
+        info = file_info(f)
+        info["disk_name"]     = f.name
+        info["version"]       = 1
+        info["version_count"] = 1
+        results.append(info)
+
+    return sorted(results, key=lambda x: x["timestamp"], reverse=True)
 
 
 def _parse_range(range_header: str, file_size: int) -> tuple[int, int]:
@@ -453,6 +522,7 @@ def api_files(request: Request, authorization: str = Header(default=""), _: None
 async def api_upload(
     request: Request,
     x_filename: str = Header(default="upload"),
+    x_relative_path: str = Header(default=""),
     authorization: str = Header(default=""),
     _: None = Depends(require_auth),
 ):
@@ -460,69 +530,122 @@ async def api_upload(
     Streaming binary upload - one file per request.
 
     Headers:
-        Content-Type:  application/octet-stream
-        X-Filename:    <URL-encoded original filename>
+        Content-Type:      application/octet-stream
+        X-Filename:        <URL-encoded original filename, display name>
+        X-Relative-Path:   <URL-encoded folder path within the room, optional>
 
-    Streams directly from socket -> uploads/ in 256 KB chunks.
-    No temp file, O(1) memory regardless of file size.
+    Streams directly to disk in 256 KB chunks. No temp file, O(1) memory
+    regardless of file size.
+
+    Versioning: if a file with the same display name already exists in
+    this room, the new upload becomes the NEXT VERSION rather than
+    overwriting. Old bytes are kept on disk for restore.
+
+    Per-room limits: checked against the room's max_mb override (if
+    set) before falling back to the server-wide MAX_FILE_SIZE.
     """
     try:
         filename = urllib.parse.unquote(x_filename, encoding="utf-8")
     except Exception:
         filename = x_filename
-
     filename = filename.strip() or "upload"
+
+    try:
+        rel_path = urllib.parse.unquote(x_relative_path, encoding="utf-8").strip()
+    except Exception:
+        rel_path = ""
+    rel_path = rel_path.strip("/").replace("..", "")  # defang traversal
 
     if not allowed_file(filename):
         raise HTTPException(status_code=400, detail=f"{filename}: file type not allowed")
 
-    fname   = unique_filename(filename)
-    session  = _get_session_name(request, authorization)
-    uploads  = _session_uploads_dir(session)
-    dest     = uploads / fname
+    session   = _get_session_name(request, authorization)
+    uploads   = _session_uploads_dir(session)
+
+    # Per-room size limit (falls back to global if no override is set)
+    room_limit_mb = _get_room_limit_mb(session)
+    max_bytes = room_limit_mb * 1024 * 1024
+
+    # Display name includes the relative folder path (kept flat on disk,
+    # but the manifest key preserves "subfolder/file.ext" for tree view).
+    display_name = f"{rel_path}/{filename}" if rel_path else filename
+
+    safe_disp = safe_filename(filename)
+    stem      = Path(safe_disp).stem or "file"
+    suffix    = Path(safe_disp).suffix
+    disk_name = f"{stem}_{uuid.uuid4().hex[:8]}{suffix}"
+    dest      = uploads / disk_name
+
     written = 0
+    sha256  = hashlib.sha256()
     CHUNK   = 256 * 1024
 
     try:
         with open(dest, "wb") as out:
             async for chunk in request.stream():
                 written += len(chunk)
-                if written > MAX_FILE_SIZE:
+                if written > max_bytes:
                     out.close()
                     dest.unlink(missing_ok=True)
                     raise HTTPException(
                         status_code=413,
-                        detail=f"File exceeds the {MAX_FILE_SIZE // (1024 * 1024)} MB limit",
+                        detail=f"File exceeds the {room_limit_mb} MB limit for this room",
                     )
+                sha256.update(chunk)
                 out.write(chunk)
     except HTTPException:
         raise
     except OSError as e:
         dest.unlink(missing_ok=True)
-        log.error("upload_disk_error", extra={"file": fname, "error": e.strerror})
+        log.error("upload_disk_error", extra={"file": disk_name, "error": e.strerror})
         raise HTTPException(status_code=500, detail=f"Disk write failed: {e.strerror}")
 
     if written == 0:
         dest.unlink(missing_ok=True)
         raise HTTPException(status_code=400, detail="Received empty file")
 
-    log.info("upload_complete", extra={"file": fname, "size": written})
-    return {"uploaded": [file_info(dest)], "warnings": []}
+    version_num = _manifest_add_version(uploads, display_name, disk_name, written, sha256.hexdigest())
+
+    log.info("upload_complete", extra={"file": display_name, "version": version_num, "size": written})
+    log_activity(session, "upload", display_name, request,
+                 size=written, version=version_num)
+
+    info = file_info(dest)
+    info["name"]          = display_name
+    info["disk_name"]     = disk_name
+    info["version"]       = version_num
+    info["version_count"] = version_num
+    return {"uploaded": [info], "warnings": []}
 
 
 # ?? Single delete ?????????????????????????????????????????????????
 
-@app.delete("/api/delete/{filename}")
+@app.delete("/api/delete/{filename:path}")
 def api_delete(filename: str, request: Request, authorization: str = Header(default=""), _: None = Depends(require_auth)):
+    """
+    Delete a file by its DISPLAY NAME (what list_files() returns as "name").
+    Removes ALL versions from disk and the manifest entry.
+    """
     session = _get_session_name(request, authorization)
     uploads = _session_uploads_dir(session)
-    safe    = safe_filename(filename)
-    path    = uploads / safe
-    if not path.is_file():
+
+    disk_names = _manifest_remove(uploads, filename)
+    if not disk_names:
+        # Fallback: maybe it's a pre-versioning file living directly on disk
+        safe = safe_filename(filename)
+        legacy_path = uploads / safe
+        if legacy_path.is_file():
+            legacy_path.unlink()
+            log_activity(session, "delete", filename, request)
+            return {"deleted": filename}
         raise HTTPException(status_code=404, detail="File not found")
-    path.unlink()
-    log.info("file_deleted", extra={"file": safe, "session": session, "ip": request.client.host})
-    return {"deleted": safe}
+
+    for disk_name in disk_names:
+        (uploads / disk_name).unlink(missing_ok=True)
+
+    log.info("file_deleted", extra={"file": filename, "session": session, "versions_removed": len(disk_names)})
+    log_activity(session, "delete", filename, request, versions_removed=len(disk_names))
+    return {"deleted": filename}
 
 
 # ?? Bulk delete ???????????????????????????????????????????????????
@@ -535,18 +658,31 @@ def api_delete_bulk(body: BulkFilenames, request: Request, authorization: str = 
     session = _get_session_name(request, authorization)
     uploads = _session_uploads_dir(session)
     deleted, errors = [], []
+
     for name in body.filenames:
-        safe = safe_filename(str(name))
-        path = uploads / safe
-        if not path.is_file():
-            errors.append({"file": safe, "reason": "not found"})
+        display_name = str(name)
+        disk_names = _manifest_remove(uploads, display_name)
+        if not disk_names:
+            safe = safe_filename(display_name)
+            legacy_path = uploads / safe
+            if legacy_path.is_file():
+                try:
+                    legacy_path.unlink()
+                    deleted.append(display_name)
+                    log_activity(session, "delete", display_name, request)
+                except OSError as e:
+                    errors.append({"file": display_name, "reason": e.strerror})
+                continue
+            errors.append({"file": display_name, "reason": "not found"})
             continue
         try:
-            path.unlink()
-            deleted.append(safe)
-            log.info("file_deleted", extra={"file": safe, "session": session, "ip": request.client.host})
+            for disk_name in disk_names:
+                (uploads / disk_name).unlink(missing_ok=True)
+            deleted.append(display_name)
+            log.info("file_deleted", extra={"file": display_name, "session": session})
+            log_activity(session, "delete", display_name, request, versions_removed=len(disk_names))
         except OSError as e:
-            errors.append({"file": safe, "reason": e.strerror})
+            errors.append({"file": display_name, "reason": e.strerror})
 
     return {"deleted": deleted, "errors": errors}
 
@@ -555,25 +691,45 @@ def api_delete_bulk(body: BulkFilenames, request: Request, authorization: str = 
 #  Routes - Downloads (single + bulk ZIP)
 # ??????????????????????????????????????????????????????????????????
 
-@app.get("/download/{filename}")
+@app.get("/download/{filename:path}")
 def download(
     filename: str,
     request: Request,
+    version: Optional[int] = None,      # ?version=N to fetch an older version
     token: Optional[str] = None,       # ?token= query param (for <a> links)
     authorization: str = Header(default=""),
     _: None = Depends(require_auth),
 ):
     """
     Resumable single-file download via HTTP Range.
+    `filename` is the DISPLAY NAME; resolved to the latest version's
+    disk file via the manifest unless ?version=N is given.
     Also accepts ?token= query param so plain <a href> links work.
     """
     session = _get_session_name(request, authorization)
     uploads = _session_uploads_dir(session)
-    safe    = safe_filename(filename)
-    path    = uploads / safe
 
+    disk_name = None
+    if version is not None:
+        versions = _manifest_get_versions(uploads, filename)
+        match = next((v for v in versions if v["version"] == version), None)
+        if match:
+            disk_name = match["disk_name"]
+    else:
+        disk_name = _manifest_latest_disk_name(uploads, filename)
+
+    if disk_name is None:
+        # Legacy fallback: file living directly on disk, no manifest entry
+        safe = safe_filename(filename)
+        if (uploads / safe).is_file():
+            disk_name = safe
+
+    if disk_name is None:
+        log.warning("download_not_found", extra={"file": filename, "session": session})
+        raise HTTPException(status_code=404, detail="File not found")
+
+    path = uploads / disk_name
     if not path.is_file():
-        log.warning("download_not_found", extra={"file": safe, "session": session})
         raise HTTPException(status_code=404, detail="File not found")
 
     file_size   = path.stat().st_size
@@ -584,7 +740,7 @@ def download(
     http_status = 206 if is_partial else 200
 
     log.info("download_start", extra={
-        "file": safe, "size": file_size,
+        "file": filename, "size": file_size,
         "start": start, "end": end, "partial": is_partial,
     })
 
@@ -600,11 +756,13 @@ def download(
                     break
                 remaining -= len(data)
                 yield data
-        log.info("download_complete", extra={"file": safe, "bytes_sent": length})
+        log.info("download_complete", extra={"file": filename, "bytes_sent": length})
 
-    mime = mimetypes.guess_type(safe)[0] or "application/octet-stream"
+    # Use only the basename for Content-Disposition (display_name may contain "/")
+    download_basename = filename.rsplit("/", 1)[-1]
+    mime = mimetypes.guess_type(download_basename)[0] or "application/octet-stream"
     headers = {
-        "Content-Disposition": f'attachment; filename="{safe}"',
+        "Content-Disposition": f'attachment; filename="{download_basename}"',
         "Content-Length":      str(length),
         "Accept-Ranges":       "bytes",
         "Content-Range":       f"bytes {start}-{end}/{file_size}",
@@ -623,12 +781,14 @@ def download(
 def api_download_bulk(
     body: BulkFilenames,
     request: Request,
+    authorization: str = Header(default=""),
     _: None = Depends(require_auth),
 ):
     """
     POST /api/download
-    Body: {"filenames": ["a.jpg", "b.pdf"]}
-    Returns a ZIP stream. Files missing on disk are skipped.
+    Body: {"filenames": ["a.jpg", "b.pdf"]}  (display names)
+    Returns a ZIP stream of the LATEST version of each file.
+    Files missing on disk are skipped.
     """
     if not body.filenames:
         raise HTTPException(status_code=400, detail="filenames must be a non-empty array")
@@ -636,13 +796,20 @@ def api_download_bulk(
     session = _get_session_name(request, authorization)
     uploads = _session_uploads_dir(session)
     paths, missing = [], []
+
     for name in body.filenames:
-        safe = safe_filename(str(name))
-        path = uploads / safe
-        if path.is_file():
-            paths.append((safe, path))
+        display_name = str(name)
+        disk_name = _manifest_latest_disk_name(uploads, display_name)
+        if disk_name is None:
+            safe = safe_filename(display_name)
+            if (uploads / safe).is_file():
+                disk_name = safe
+        if disk_name and (uploads / disk_name).is_file():
+            # arcname uses the display name's basename for a sane ZIP layout
+            arcname = display_name.rsplit("/", 1)[-1]
+            paths.append((arcname, uploads / disk_name))
         else:
-            missing.append(safe)
+            missing.append(display_name)
 
     if not paths:
         raise HTTPException(status_code=404, detail="None of the requested files were found")
@@ -655,8 +822,8 @@ def api_download_bulk(
     # Build ZIP in memory (fine for LAN-scale file sizes)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED, allowZip64=True) as zf:
-        for safe_name, p in paths:
-            zf.write(p, arcname=safe_name)
+        for arcname, p in paths:
+            zf.write(p, arcname=arcname)
     zip_bytes = buf.getvalue()
 
     log.info("bulk_download_ready", extra={"zip_size": len(zip_bytes)})
@@ -721,6 +888,239 @@ def _db_write(db: dict) -> None:
     tmp.write_text(json.dumps(db, indent=2), encoding="utf-8")
     tmp.chmod(0o600)
     tmp.replace(_SESSIONS_DB)
+
+
+# ?? Per-room manifest ??????????????????????????????????????????????
+#
+#  manifest.json lives inside each room's directory (and at the top
+#  level for "main"). It tracks, per DISPLAY NAME (what the user sees
+#  and uploads as), the full version history:
+#
+#    {
+#      "report.pdf": {
+#        "versions": [
+#          {"disk_name": "report_a1b2c3d4.pdf", "size": 1024, "ts": 169..., "sha256": "..."},
+#          {"disk_name": "report_e5f6a7b8.pdf", "size": 2048, "ts": 169..., "sha256": "..."}
+#        ],
+#        "limits_override": null   # optional per-room override, unused at file level
+#      }
+#    }
+#
+#  The LATEST entry in "versions" is what list_files() surfaces.
+#  Older versions stay on disk (never deleted) so users can restore
+#  them. Deleting a file removes all versions + the manifest entry.
+# ??????????????????????????????????????????????????????????????????
+
+def _manifest_path(folder: Path) -> Path:
+    return folder / ".manifest.json"
+
+
+def _manifest_read(folder: Path) -> dict:
+    p = _manifest_path(folder)
+    try:
+        if p.exists():
+            return json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        pass
+    return {}
+
+
+def _manifest_write(folder: Path, manifest: dict) -> None:
+    p = _manifest_path(folder)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    tmp.replace(p)
+
+
+def _manifest_add_version(folder: Path, display_name: str, disk_name: str, size: int, sha256: str) -> int:
+    """
+    Record a new version for display_name. Returns the new version number (1-indexed).
+    """
+    manifest = _manifest_read(folder)
+    entry = manifest.get(display_name, {"versions": []})
+    version_num = len(entry["versions"]) + 1
+    entry["versions"].append({
+        "version":   version_num,
+        "disk_name": disk_name,
+        "size":      size,
+        "ts":        time.time(),
+        "sha256":    sha256,
+    })
+    manifest[display_name] = entry
+    _manifest_write(folder, manifest)
+    return version_num
+
+
+def _manifest_get_versions(folder: Path, display_name: str) -> list:
+    manifest = _manifest_read(folder)
+    entry = manifest.get(display_name)
+    if not entry:
+        return []
+    return sorted(entry["versions"], key=lambda v: v["version"], reverse=True)
+
+
+def _manifest_latest_disk_name(folder: Path, display_name: str) -> Optional[str]:
+    versions = _manifest_get_versions(folder, display_name)
+    return versions[0]["disk_name"] if versions else None
+
+
+def _manifest_remove(folder: Path, display_name: str) -> list:
+    """Remove all versions of display_name from the manifest. Returns the disk_names that were removed (caller deletes the actual files)."""
+    manifest = _manifest_read(folder)
+    entry = manifest.pop(display_name, None)
+    _manifest_write(folder, manifest)
+    if not entry:
+        return []
+    return [v["disk_name"] for v in entry["versions"]]
+
+
+def _manifest_restore(folder: Path, display_name: str, version_num: int) -> Optional[dict]:
+    """
+    "Restore" an older version by copying its bytes into a NEW latest
+    version (so restoring never destroys history - it's additive,
+    same philosophy as the rest of the version list).
+    Returns the new version's manifest entry, or None if not found.
+    """
+    versions = _manifest_get_versions(folder, display_name)
+    target = next((v for v in versions if v["version"] == version_num), None)
+    if not target:
+        return None
+
+    src = folder / target["disk_name"]
+    if not src.is_file():
+        return None
+
+    safe_disp = safe_filename(display_name)
+    stem   = Path(safe_disp).stem or "file"
+    suffix = Path(safe_disp).suffix
+    new_disk_name = f"{stem}_{uuid.uuid4().hex[:8]}{suffix}"
+    dst = folder / new_disk_name
+
+    import shutil as _shutil
+    _shutil.copyfile(src, dst)
+
+    new_version = _manifest_add_version(folder, display_name, new_disk_name, target["size"], target["sha256"])
+    return {"version": new_version, "disk_name": new_disk_name}
+
+
+# -- Per-room limits & TTL --------------------------------------------
+#
+#  Stored as extra fields on each session's entry in sessions.json:
+#    "max_mb":     int or None   (None = inherit global LOCALDROP_MAX_MB)
+#    "expires_at": float or None (unix ts; None = never expires)
+#
+#  The main session never expires and always uses the global limit.
+# ----------------------------------------------------------------------
+
+def _get_room_limit_mb(safe_name):
+    if safe_name == MAIN_SESSION:
+        return _get_max_mb()
+    db = _db_read()
+    meta = db.get(safe_name, {})
+    override = meta.get("max_mb")
+    return int(override) if override else _get_max_mb()
+
+
+def _set_room_limit_mb(safe_name, mb):
+    if safe_name == MAIN_SESSION:
+        raise ValueError("Use the global max-upload setting for the main session")
+    db = _db_read()
+    if safe_name not in db:
+        raise ValueError("Session not found")
+    db[safe_name]["max_mb"] = mb
+    _db_write(db)
+
+
+def _set_room_ttl(safe_name, hours):
+    """Set (or clear with None) an expiry on a room. Returns the expires_at timestamp."""
+    if safe_name == MAIN_SESSION:
+        raise ValueError("The main session cannot expire")
+    db = _db_read()
+    if safe_name not in db:
+        raise ValueError("Session not found")
+    expires_at = (time.time() + hours * 3600) if hours else None
+    db[safe_name]["expires_at"] = expires_at
+    _db_write(db)
+    return expires_at
+
+
+def _sweep_expired_sessions():
+    """
+    Delete any room whose expires_at has passed. Called periodically
+    by a background task. Returns the list of safe names disbanded.
+    """
+    db = _db_read()
+    now = time.time()
+    expired = [
+        name for name, meta in db.items()
+        if meta.get("expires_at") and meta["expires_at"] <= now
+    ]
+    for name in expired:
+        try:
+            _disband_session(name)
+            log.info("session_expired", extra={"session": name})
+        except Exception as e:
+            log.error("session_expire_failed", extra={"session": name, "error": str(e)})
+    return expired
+
+
+# -- Activity log -------------------------------------------------------
+#
+#  Per-room, user-facing feed: "alice uploaded report.pdf", "bob joined".
+#  Separate from app.log/audit.log (which are operator-facing).
+#  Stored as activity.json inside each room's directory, capped at the
+#  last 200 events.
+# ----------------------------------------------------------------------
+
+_ACTIVITY_MAX_EVENTS = 200
+
+
+def _activity_path(safe_name):
+    if safe_name == MAIN_SESSION:
+        return Path(__file__).parent / ".activity_main"
+    return _session_dir(safe_name) / "activity"
+
+
+def log_activity(safe_name, event_type, target, request=None, **extra):
+    """
+    Append a user-facing activity event for this room.
+    event_type: 'upload' | 'delete' | 'join' | 'create' | 'disband' | 'restore'
+    target: the file name or other subject of the event
+    """
+    path = _activity_path(safe_name)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, list):
+            data = []
+    except Exception:
+        data = []
+
+    event = {
+        "id":     uuid.uuid4().hex[:12],
+        "type":   event_type,
+        "target": target,
+        "ts":     time.time(),
+        "ip":     request.client.host if request and request.client else None,
+    }
+    event.update(extra)
+    data.append(event)
+    data = data[-_ACTIVITY_MAX_EVENTS:]
+    try:
+        path.write_text(json.dumps(data), encoding="utf-8")
+    except Exception:
+        pass
+    return event
+
+
+def read_activity(safe_name, limit=50):
+    path = _activity_path(safe_name)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, list):
+            return []
+    except Exception:
+        return []
+    return list(reversed(data))[:limit]
 
 
 # ?? Name sanitisation ??????????????????????????????????????????????
@@ -943,6 +1343,7 @@ def api_create_session(body: CreateSessionBody, request: Request):
         raise HTTPException(status_code=409, detail=str(e))
     token = _issue_session_token(safe)
     safe_audit("session_created", session=safe, ip=request.client.host)
+    log_activity(safe, "create", safe, request, display_name=body.name.strip())
     return {
         "success":     True,
         "session":     safe,
@@ -973,6 +1374,7 @@ def api_join_session(body: JoinSessionBody, request: Request):
 
     token = _issue_session_token(safe)
     safe_audit("session_joined", session=safe, ip=request.client.host)
+    log_activity(safe, "join", safe, request)
     return {"success": True, "session": safe, "token": token}
 
 
@@ -1054,6 +1456,143 @@ def api_clipboard_delete(request: Request, authorization: str = Header(default="
 
 
 # ??????????????????????????????????????????????????????????????????
+
+# ==================================================================
+#  Routes - File Versioning
+# ==================================================================
+
+@app.get("/api/files/{filename:path}/versions")
+def api_file_versions(
+    filename: str,
+    request: Request,
+    authorization: str = Header(default=""),
+    _: None = Depends(require_auth),
+):
+    session = _get_session_name(request, authorization)
+    uploads = _session_uploads_dir(session)
+    versions = _manifest_get_versions(uploads, filename)
+    if not versions:
+        raise HTTPException(status_code=404, detail="No versions found for this file")
+    return {"name": filename, "versions": versions}
+
+
+@app.post("/api/files/{filename:path}/restore/{version_num}")
+def api_file_restore(
+    filename: str,
+    version_num: int,
+    request: Request,
+    authorization: str = Header(default=""),
+    _: None = Depends(require_auth),
+):
+    session = _get_session_name(request, authorization)
+    uploads = _session_uploads_dir(session)
+    result  = _manifest_restore(uploads, filename, version_num)
+    if not result:
+        raise HTTPException(status_code=404, detail=f"Version {version_num} not found")
+    safe_audit("file_restored", session=session, file=filename,
+              from_version=version_num, new_version=result["version"], ip=request.client.host)
+    log_activity(session, "restore", filename, request,
+               from_version=version_num, new_version=result["version"])
+    return {"restored": filename, "new_version": result["version"]}
+
+
+# ==================================================================
+#  Routes - Activity Feed
+# ==================================================================
+
+@app.get("/api/activity")
+def api_activity(
+    request: Request,
+    limit: int = 50,
+    authorization: str = Header(default=""),
+    _: None = Depends(require_auth),
+):
+    session = _get_session_name(request, authorization)
+    return {"events": read_activity(session, limit=min(limit, 200))}
+
+
+# ==================================================================
+#  Routes - Room Settings (per-room limits & TTL)
+# ==================================================================
+
+class RoomLimitBody(BaseModel):
+    max_mb: Optional[int] = None
+
+    @field_validator('max_mb')
+    @classmethod
+    def validate_mb(cls, v):
+        if v is not None and v < 1:
+            raise ValueError("max_mb must be at least 1")
+        return v
+
+
+class RoomTTLBody(BaseModel):
+    hours: Optional[float] = None
+
+
+@app.get("/api/sessions/{session_name}/info")
+def api_session_info(
+    session_name: str,
+    request: Request,
+    authorization: str = Header(default=""),
+    _: None = Depends(require_auth),
+):
+    safe = _safe_session_name(session_name)
+    if safe == MAIN_SESSION:
+        return {
+            "name": MAIN_SESSION, "displayName": "Main",
+            "max_mb": _get_max_mb(), "expires_at": None,
+            "file_count": len(list_files(UPLOAD_FOLDER)), "main": True,
+        }
+    db = _db_read()
+    if safe not in db:
+        raise HTTPException(status_code=404, detail="Session not found")
+    meta = db[safe]
+    uploads = _session_uploads_dir(safe)
+    return {
+        "name": safe, "displayName": meta.get("display_name", safe),
+        "max_mb": meta.get("max_mb") or _get_max_mb(),
+        "expires_at": meta.get("expires_at"), "created_at": meta.get("created_at"),
+        "file_count": len(list_files(uploads)), "main": False,
+    }
+
+
+@app.post("/api/sessions/{session_name}/limit")
+def api_set_room_limit(
+    session_name: str, body: RoomLimitBody, request: Request,
+    authorization: str = Header(default=""),
+    _: None = Depends(require_auth),
+):
+    current = _get_session_name(request, authorization)
+    safe = _safe_session_name(session_name)
+    if current != safe and current != MAIN_SESSION:
+        raise HTTPException(status_code=403, detail="Must be inside this room to change its settings")
+    try:
+        _set_room_limit_mb(safe, body.max_mb)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    safe_audit("room_limit_set", session=safe, max_mb=body.max_mb, ip=request.client.host)
+    return {"session": safe, "max_mb": body.max_mb or _get_max_mb()}
+
+
+@app.post("/api/sessions/{session_name}/ttl")
+def api_set_room_ttl_route(
+    session_name: str, body: RoomTTLBody, request: Request,
+    authorization: str = Header(default=""),
+    _: None = Depends(require_auth),
+):
+    current = _get_session_name(request, authorization)
+    safe = _safe_session_name(session_name)
+    if current != safe and current != MAIN_SESSION:
+        raise HTTPException(status_code=403, detail="Must be inside this room to change its TTL")
+    try:
+        expires_at = _set_room_ttl(safe, body.hours)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    safe_audit("room_ttl_set", session=safe, hours=body.hours, expires_at=expires_at, ip=request.client.host)
+    return {"session": safe, "expires_at": expires_at}
+
+
 #  Routes - Chat
 #
 #  File-backed, room-scoped chat. Same auth and session-resolution
@@ -1126,7 +1665,21 @@ def api_server_info(_: None = Depends(require_auth)):
 
 @app.get("/health")
 def health():
+    global _last_sweep
+    now = time.time()
+    if now - _last_sweep > _SWEEP_INTERVAL:
+        _last_sweep = now
+        try:
+            expired = _sweep_expired_sessions()
+            if expired:
+                log.info("sessions_swept", extra={"expired": expired})
+        except Exception:
+            pass
     return {"status": "ok", "ip": get_local_ip(), "port": PORT}
+
+
+_last_sweep: float = 0.0
+_SWEEP_INTERVAL   = 60.0   # check for expired rooms at most once per minute
 
 
 # ??????????????????????????????????????????????????????????????????

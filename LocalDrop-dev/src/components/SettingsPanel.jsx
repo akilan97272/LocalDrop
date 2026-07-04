@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { setPassword, getServerInfo, setMaxUploadSize, disbandSession } from '../api/client';
+import { setPassword, getServerInfo, setMaxUploadSize, disbandSession, getSessionInfo, setRoomLimit, setRoomTTL } from '../api/client';
 import { useToast } from '../hooks/useToast';
 import styles from './SettingsPanel.module.css';
 
@@ -320,6 +320,135 @@ function ServerInfoSection({ serverInfo }) {
   );
 }
 
+// ── Room Section (per-room limits + TTL) ─────────────────────────
+
+function RoomSection({ session, isMain, serverInfo }) {
+  const toast = useToast();
+  const [roomInfo,  setRoomInfo]  = useState(null);
+  const [limitMb,   setLimitMb]   = useState('');
+  const [ttlHours,  setTtlHours]  = useState('');
+  const [saving,    setSaving]    = useState(false);
+
+  useEffect(() => {
+    if (!session || isMain) return;
+    getSessionInfo(session)
+      .then(d => {
+        setRoomInfo(d);
+        setLimitMb(d.max_mb ? String(d.max_mb) : '');
+        if (d.expires_at) {
+          const h = Math.max(1, Math.round((d.expires_at - Date.now()/1000) / 3600));
+          setTtlHours(String(h));
+        }
+      })
+      .catch(() => {});
+  }, [session, isMain]);
+
+  if (isMain) return null;
+
+  const expiresAt = roomInfo?.expires_at;
+  const expiresIn = expiresAt
+    ? Math.max(0, Math.round((expiresAt - Date.now()/1000) / 3600))
+    : null;
+
+  async function handleSaveLimit() {
+    setSaving(true);
+    try {
+      await setRoomLimit(session, limitMb ? parseInt(limitMb) : null);
+      toast(limitMb ? `Room limit set to ${limitMb} MB` : 'Room limit cleared (using global)', 'success');
+    } catch (err) { toast(err.message, 'error'); }
+    finally { setSaving(false); }
+  }
+
+  async function handleSaveTTL() {
+    setSaving(true);
+    try {
+      const h = ttlHours ? parseFloat(ttlHours) : null;
+      const res = await setRoomTTL(session, h);
+      toast(h ? `Room will auto-expire in ${ttlHours}h` : 'Auto-expiry cleared', 'success');
+      setRoomInfo(prev => ({ ...prev, expires_at: res.expires_at }));
+    } catch (err) { toast(err.message, 'error'); }
+    finally { setSaving(false); }
+  }
+
+  return (
+    <div className={`${styles.section} glass`}>
+      <div className={styles.sectionHeader}>
+        <span className={styles.sectionIcon}>🏗️</span>
+        <div>
+          <div className={styles.sectionTitle}>Room Settings</div>
+          <div className={styles.sectionSub}>
+            Per-room upload limit and auto-expiry
+          </div>
+        </div>
+        {expiresIn !== null && (
+          <div className={`${styles.pill} ${expiresIn < 2 ? styles.pillDanger : styles.pillNeutral}`}>
+            ⏱ {expiresIn}h left
+          </div>
+        )}
+      </div>
+
+      <div className={styles.form}>
+        {/* Upload limit */}
+        <div className={styles.field}>
+          <label className={styles.label}>
+            Upload limit for this room
+            <span className={styles.labelNote}>(blank = use global {serverInfo?.maxMB ?? '?'} MB)</span>
+          </label>
+          <div style={{display:'flex',gap:8}}>
+            <input
+              type="number"
+              className={styles.input}
+              placeholder={`${serverInfo?.maxMB ?? 500}`}
+              value={limitMb}
+              onChange={e => setLimitMb(e.target.value)}
+              min={1} max={100000}
+              style={{flex:1}}
+            />
+            <span style={{alignSelf:'center',color:'var(--muted)',fontSize:'0.84rem',flexShrink:0}}>MB</span>
+            <button className={styles.btn} onClick={handleSaveLimit}
+              disabled={saving} style={{flexShrink:0,padding:'12px 18px',borderRadius:'var(--radius-md)'}}>
+              {saving ? <span className={styles.spinner}/> : 'Save'}
+            </button>
+          </div>
+        </div>
+
+        {/* TTL */}
+        <div className={styles.field}>
+          <label className={styles.label}>
+            Auto-expire in
+            <span className={styles.labelNote}>(blank = never expires)</span>
+          </label>
+          <div style={{display:'flex',gap:8}}>
+            <input
+              type="number"
+              className={styles.input}
+              placeholder="e.g. 24"
+              value={ttlHours}
+              onChange={e => setTtlHours(e.target.value)}
+              min={0.5} step={0.5}
+              style={{flex:1}}
+            />
+            <span style={{alignSelf:'center',color:'var(--muted)',fontSize:'0.84rem',flexShrink:0}}>hours</span>
+            <button className={styles.btn} onClick={handleSaveTTL}
+              disabled={saving} style={{flexShrink:0,padding:'12px 18px',borderRadius:'var(--radius-md)'}}>
+              {saving ? <span className={styles.spinner}/> : 'Save'}
+            </button>
+          </div>
+        </div>
+
+        {expiresAt && (
+          <div className={styles.warning}>
+            <span>⏱</span>
+            This room will automatically disband on{' '}
+            {new Date(expiresAt * 1000).toLocaleString()}.
+            All files will be deleted at that time.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ── Disband Section ──────────────────────────────────────────────
 
 function DisbandSection({ session, isMain, onDisbanded }) {
@@ -462,6 +591,11 @@ export default function SettingsPanel({ active, session, isMainSession, onDisban
     <div className={styles.wrap}>
       <PasswordSection    serverInfo={serverInfo} onChanged={reload} />
       <UploadSizeSection  serverInfo={serverInfo} onChanged={reload} />
+      <RoomSection
+        session={session || 'main'}
+        isMain={isMainSession}
+        serverInfo={serverInfo}
+      />
       <DisbandSection
         session={session || 'main'}
         isMain={isMainSession}

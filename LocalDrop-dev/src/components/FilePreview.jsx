@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { previewUrl, downloadFile } from '../api/client';
+import { previewUrl, downloadFile, getFileVersions, restoreFileVersion } from '../api/client';
+import { useToast } from '../hooks/useToast';
 import styles from './FilePreview.module.css';
 
 // ── Language → syntax highlight colour map (no external dep) ─────
@@ -242,8 +243,84 @@ function UnsupportedPreview({ file }) {
 
 // ── Main modal ────────────────────────────────────────────────────
 
-export default function FilePreview({ file, onClose, onDownload, onDelete, onPrev, onNext, hasPrev, hasNext }) {
+function VersionsPanel({ file, onRestored }) {
+  const [versions, setVersions] = useState(null);
+  const [restoring, setRestoring] = useState(null);
+  const toast = typeof useToast === 'function' ? useToast() : null;
+
+  useEffect(() => {
+    getFileVersions(file.name)
+      .then(d => setVersions(d.versions || []))
+      .catch(() => setVersions([]));
+  }, [file.name]);
+
+  async function handleRestore(v) {
+    if (!confirm(`Restore v${v.version}? This will become the latest version.`)) return;
+    setRestoring(v.version);
+    try {
+      await restoreFileVersion(file.name, v.version);
+      onRestored?.();
+    } catch (err) {
+      alert(err.message || 'Restore failed');
+    } finally {
+      setRestoring(null);
+    }
+  }
+
+  if (!versions) {
+    return <div style={{padding:32,textAlign:'center',color:'var(--muted)'}}>Loading versions…</div>;
+  }
+
+  return (
+    <div style={{padding:'12px 16px',overflow:'auto',flex:1}}>
+      <div style={{marginBottom:12,fontSize:'0.80rem',color:'var(--text-secondary)'}}>
+        {versions.length} version{versions.length !== 1 ? 's' : ''} · all preserved on disk
+      </div>
+      {versions.map((v, i) => (
+        <div key={v.version} style={{
+          display:'flex',alignItems:'center',gap:10,
+          padding:'10px 12px',marginBottom:4,
+          background:'var(--glass-bg-deeper)',
+          border:`1px solid ${i===0?'var(--accent)':'var(--glass-border)'}`,
+          borderRadius:'var(--radius-md)',
+        }}>
+          <span style={{
+            fontFamily:'var(--mono)',fontSize:'0.72rem',
+            background:i===0?'var(--accent-dim)':'var(--glass-bg)',
+            color:i===0?'var(--accent)':'var(--muted)',
+            padding:'2px 8px',borderRadius:'99px',
+            border:`1px solid ${i===0?'rgba(29,185,84,0.25)':'var(--glass-border)'}`,
+            flexShrink:0,
+          }}>
+            v{v.version}{i===0?' · latest':''}
+          </span>
+          <span style={{flex:1,fontSize:'0.80rem',color:'var(--text-secondary)'}}>
+            {new Date(v.ts*1000).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}
+            {' · '}{v.size ? (v.size > 1048576 ? `${(v.size/1048576).toFixed(1)} MB` : `${Math.round(v.size/1024)} KB`) : ''}
+          </span>
+          {i > 0 && (
+            <button
+              onClick={() => handleRestore(v)}
+              disabled={restoring === v.version}
+              style={{
+                padding:'5px 12px',fontSize:'0.76rem',
+                background:'var(--glass-bg)',border:'1px solid var(--glass-border)',
+                borderRadius:'99px',cursor:'pointer',color:'var(--text-secondary)',
+                transition:'all 0.15s ease',
+              }}
+            >
+              {restoring === v.version ? '…' : '↩ Restore'}
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function FilePreview({ file, onClose, onDownload, onDelete, onPrev, onNext, hasPrev, hasNext, onFileChanged }) {
   const [visible, setVisible] = useState(false);
+  const [activeTab, setActiveTab] = useState('preview'); // 'preview' | 'versions'
   const type = previewType(file);
 
   useEffect(() => {
@@ -297,12 +374,18 @@ export default function FilePreview({ file, onClose, onDownload, onDelete, onPre
 
         {/* Content */}
         <div className={styles.modalBody}>
-          {type === 'image'       && <ImagePreview   file={file} />}
-          {type === 'video'       && <VideoPreview   file={file} />}
-          {type === 'audio'       && <AudioPreview   file={file} />}
-          {type === 'pdf'         && <PdfPreview     file={file} />}
-          {type === 'code'        && <CodePreview    file={file} />}
-          {type === 'unsupported' && <UnsupportedPreview file={file} />}
+          {activeTab === 'versions' ? (
+            <VersionsPanel file={file} onRestored={() => { onFileChanged?.(); close(); }} />
+          ) : (
+            <>
+              {type === 'image'       && <ImagePreview   file={file} />}
+              {type === 'video'       && <VideoPreview   file={file} />}
+              {type === 'audio'       && <AudioPreview   file={file} />}
+              {type === 'pdf'         && <PdfPreview     file={file} />}
+              {type === 'code'        && <CodePreview    file={file} />}
+              {type === 'unsupported' && <UnsupportedPreview file={file} />}
+            </>
+          )}
         </div>
 
         {/* Prev / Next */}

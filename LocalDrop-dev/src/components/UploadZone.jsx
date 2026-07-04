@@ -40,12 +40,18 @@ export default function UploadZone({ onUploadDone }) {
 
     const items = arr.map((f) => ({
       id:      ++_queueId,
-      name:    f.name,
+      // webkitRelativePath is set when the user picks a folder
+      // e.g. "myproject/src/app.js" — we strip the file name to get the folder part
+      name:    f.webkitRelativePath || f.name,
       size:    f.size,
       pct:     0,
-      status:  'uploading', // uploading | done | error
+      status:  'uploading',
       metrics: '',
       file:    f,
+      // Relative folder path inside the room (empty for top-level files)
+      relPath: f.webkitRelativePath
+        ? f.webkitRelativePath.split('/').slice(0, -1).join('/')
+        : '',
     }));
 
     setQueue((q) => [...q, ...items]);
@@ -54,6 +60,7 @@ export default function UploadZone({ onUploadDone }) {
       const startTime = Date.now();
       try {
         await uploadFile(item.file, {
+          relPath: item.relPath || '',
           onProgress(pct, loaded, total, speed) {
             const remaining = total - loaded;
             const eta = speed > 0 ? humanEta(remaining / speed) : '…';

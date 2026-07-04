@@ -98,13 +98,16 @@ export async function deleteBulk(filenames) {
  * Returns a Promise that resolves with the server response JSON.
  * Calls onProgress(pct, loaded, total, speedBps) during upload.
  */
-export function uploadFile(file, { onProgress, signal } = {}) {
+export function uploadFile(file, { onProgress, signal, relPath = '' } = {}) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${BASE_URL}/api/upload`);
     xhr.setRequestHeader('Authorization', `Bearer ${getToken()}`);
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name));
+    if (relPath) {
+      xhr.setRequestHeader('X-Relative-Path', encodeURIComponent(relPath));
+    }
     xhr.timeout = 30 * 60 * 1000;
 
     if (signal) {
@@ -304,5 +307,66 @@ export async function clearChat() {
     method: 'DELETE',
     headers: authHeaders(),
   });
+  return handleResponse(res);
+}
+
+// ── File versioning ───────────────────────────────────────────────
+
+export async function getFileVersions(filename) {
+  const res = await fetch(
+    `${BASE_URL}/api/files/${encodeURIComponent(filename)}/versions`,
+    { headers: authHeaders() }
+  );
+  return handleResponse(res);
+}
+
+export async function restoreFileVersion(filename, versionNum) {
+  const res = await fetch(
+    `${BASE_URL}/api/files/${encodeURIComponent(filename)}/restore/${versionNum}`,
+    { method: 'POST', headers: authHeaders() }
+  );
+  return handleResponse(res);
+}
+
+// ── Activity feed ─────────────────────────────────────────────────
+
+export async function getActivity(limit = 50) {
+  const res = await fetch(`${BASE_URL}/api/activity?limit=${limit}`, {
+    headers: authHeaders(),
+  });
+  return handleResponse(res);
+}
+
+// ── Room settings ─────────────────────────────────────────────────
+
+export async function getSessionInfo(sessionName) {
+  const res = await fetch(
+    `${BASE_URL}/api/sessions/${encodeURIComponent(sessionName)}/info`,
+    { headers: authHeaders() }
+  );
+  return handleResponse(res);
+}
+
+export async function setRoomLimit(sessionName, maxMb) {
+  const res = await fetch(
+    `${BASE_URL}/api/sessions/${encodeURIComponent(sessionName)}/limit`,
+    {
+      method:  'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body:    JSON.stringify({ max_mb: maxMb }),
+    }
+  );
+  return handleResponse(res);
+}
+
+export async function setRoomTTL(sessionName, hours) {
+  const res = await fetch(
+    `${BASE_URL}/api/sessions/${encodeURIComponent(sessionName)}/ttl`,
+    {
+      method:  'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body:    JSON.stringify({ hours }),
+    }
+  );
   return handleResponse(res);
 }

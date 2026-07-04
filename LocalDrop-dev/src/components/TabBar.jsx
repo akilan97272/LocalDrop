@@ -3,7 +3,8 @@ import styles from './TabBar.module.css';
 const TABS = [
   { id: 'files',     label: 'Files',     icon: '🗂' },
   { id: 'chat',      label: 'Chat',      icon: '💬' },
-  { id: 'clipboard', label: 'Clipboard', icon: '📋' },
+  { id: 'activity',  label: 'Activity',  icon: '📋' },
+  { id: 'clipboard', label: 'Clipboard', icon: '📌' },
   { id: 'settings',  label: 'Settings',  icon: '⚙️' },
 ];
 
