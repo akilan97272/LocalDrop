@@ -280,3 +280,29 @@ export async function disbandSession(sessionName) {
   });
   return handleResponse(res);
 }
+
+// ── Chat ──────────────────────────────────────────────────────────
+
+export async function getChat(since = 0) {
+  const res = await fetch(`${BASE_URL}/api/chat?since=${since}`, {
+    headers: authHeaders(),
+  });
+  return handleResponse(res);
+}
+
+export async function sendChatMessage(text, author) {
+  const res = await fetch(`${BASE_URL}/api/chat`, {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ text, author }),
+  });
+  return handleResponse(res);
+}
+
+export async function clearChat() {
+  const res = await fetch(`${BASE_URL}/api/chat`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+  });
+  return handleResponse(res);
+}

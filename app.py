@@ -288,6 +288,66 @@ def clipboard_clear(clip_file: Path = None) -> None:
 
 
 # ??????????????????????????????????????????????????????????????????
+#  Chat
+#
+#  File-backed, polled chat per session (same pattern as clipboard).
+#  Each message: {id, author, text, ts}
+#  Stored as a JSON array, capped at the last 500 messages so the
+#  file never grows unbounded. "author" is a client-supplied display
+#  name (no accounts), stored verbatim but length-capped.
+# ??????????????????????????????????????????????????????????????????
+
+_CHAT_MAX_MESSAGES = 500
+_CHAT_MAX_TEXT_LEN = 2000
+_CHAT_MAX_NAME_LEN = 32
+
+
+def chat_read(chat_file: Path, since: float = 0.0) -> list:
+    """
+    Read chat history. If `since` is given (unix timestamp), only
+    messages with ts > since are returned (used for incremental polling).
+    Returned oldest-first (natural chat order).
+    """
+    try:
+        data = json.loads(chat_file.read_text(encoding="utf-8"))
+        if not isinstance(data, list):
+            return []
+    except Exception:
+        return []
+    if since > 0:
+        data = [m for m in data if m.get("ts", 0) > since]
+    return data
+
+
+def chat_write(chat_file: Path, author: str, text: str) -> dict:
+    """Append a message and return it. Caps file at _CHAT_MAX_MESSAGES."""
+    try:
+        data = json.loads(chat_file.read_text(encoding="utf-8"))
+        if not isinstance(data, list):
+            data = []
+    except Exception:
+        data = []
+
+    msg = {
+        "id":     uuid.uuid4().hex[:12],
+        "author": (author or "Anonymous").strip()[:_CHAT_MAX_NAME_LEN],
+        "text":   text.strip()[:_CHAT_MAX_TEXT_LEN],
+        "ts":     time.time(),
+    }
+    data.append(msg)
+    data = data[-_CHAT_MAX_MESSAGES:]
+    chat_file.write_text(json.dumps(data), encoding="utf-8")
+    return msg
+
+
+def chat_clear(chat_file: Path) -> None:
+    try:
+        chat_file.unlink()
+    except Exception:
+        pass
+
+
+# ??????????????????????????????????????????????????????????????????
 #  Auth - Bearer token + FastAPI dependency
 # ??????????????????????????????????????????????????????????????????
 
@@ -320,6 +380,17 @@ class BulkFilenames(BaseModel):
 
 class ClipboardBody(BaseModel):
     text: str
+
+class ChatBody(BaseModel):
+    text: str
+    author: str = "Anonymous"
+
+    @field_validator("text")
+    @classmethod
+    def validate_text(cls, v):
+        if not v.strip():
+            raise ValueError("Message cannot be empty")
+        return v
 
 
 # ??????????????????????????????????????????????????????????????????
@@ -702,6 +773,13 @@ def _session_clipboard_path(safe_name: str) -> Path:
     return _session_dir(safe_name) / "clipboard"
 
 
+def _session_chat_path(safe_name: str) -> Path:
+    """Path to this session's chat log JSON file."""
+    if safe_name == MAIN_SESSION:
+        return Path(__file__).parent / ".chat_main"
+    return _session_dir(safe_name) / "chat"
+
+
 def _create_session(display_name: str, password: str) -> str:
     """
     Create a new session room.
@@ -973,6 +1051,62 @@ def api_clipboard_delete(request: Request, authorization: str = Header(default="
     clip_path = _session_clipboard_path(session)
     clipboard_clear(clip_path)
     return {"text": "", "updated": 0}
+
+
+# ??????????????????????????????????????????????????????????????????
+#  Routes - Chat
+#
+#  File-backed, room-scoped chat. Same auth and session-resolution
+#  pattern as every other route: token determines which room's chat
+#  file gets read/written, so chat is automatically isolated per room
+#  exactly like files and clipboard.
+#
+#  GET  /api/chat?since=<unix_ts>   -> incremental poll (only new msgs)
+#  POST /api/chat                   -> send a message
+#  DELETE /api/chat                 -> clear chat history (this room)
+# ??????????????????????????????????????????????????????????????????
+
+@app.get("/api/chat")
+def api_chat_get(
+    request: Request,
+    since: float = 0.0,
+    authorization: str = Header(default=""),
+    _: None = Depends(require_auth),
+):
+    """
+    Poll chat messages. Pass ?since=<ts> to get only messages newer
+    than that timestamp (the frontend polls this every few seconds).
+    """
+    session   = _get_session_name(request, authorization)
+    chat_path = _session_chat_path(session)
+    return {"messages": chat_read(chat_path, since=since)}
+
+
+@app.post("/api/chat")
+def api_chat_post(
+    body: ChatBody,
+    request: Request,
+    authorization: str = Header(default=""),
+    _: None = Depends(require_auth),
+):
+    session   = _get_session_name(request, authorization)
+    chat_path = _session_chat_path(session)
+    msg = chat_write(chat_path, body.author, body.text)
+    safe_audit("chat_message", session=session, ip=request.client.host)
+    return msg
+
+
+@app.delete("/api/chat")
+def api_chat_delete(
+    request: Request,
+    authorization: str = Header(default=""),
+    _: None = Depends(require_auth),
+):
+    session   = _get_session_name(request, authorization)
+    chat_path = _session_chat_path(session)
+    chat_clear(chat_path)
+    safe_audit("chat_cleared", session=session, ip=request.client.host)
+    return {"success": True}
 
 
 # ??????????????????????????????????????????????????????????????????

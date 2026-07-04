@@ -9,6 +9,7 @@ import TabBar        from './components/TabBar';
 import UploadZone    from './components/UploadZone';
 import FileList      from './components/FileList';
 import ClipboardPanel from './components/ClipboardPanel';
+import ChatPanel      from './components/ChatPanel';
 import QRModal       from './components/QRModal';
 import SettingsPanel from './components/SettingsPanel';
 
@@ -165,6 +166,10 @@ export default function App() {
 
         {tab === 'clipboard' && (
           <ClipboardPanel active={tab === 'clipboard'} />
+        )}
+
+        {tab === 'chat' && (
+          <ChatPanel active={tab === 'chat'} />
         )}
 
         {tab === 'settings' && (
