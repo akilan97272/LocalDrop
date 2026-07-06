@@ -154,7 +154,7 @@
   letter-spacing: 0.06em;
   background: var(--accent-dim);
   color: var(--accent);
-  border: 1px solid rgba(29,185,84,0.25);
+  border: 1px solid rgba(96, 108, 56,0.25);
   padding: 3px 10px;
   border-radius: 99px;
   flex-shrink: 0;

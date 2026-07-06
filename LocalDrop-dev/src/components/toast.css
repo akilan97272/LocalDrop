@@ -1,4 +1,4 @@
-/* ── Toasts — Apple-style notification pills ── */
+/* ── Toasts — earthy palette ── */
 .toast {
   padding: 12px 18px;
   border-radius: var(--radius-lg);
@@ -8,37 +8,40 @@
   backdrop-filter: saturate(200%) blur(28px);
   -webkit-backdrop-filter: saturate(200%) blur(28px);
   border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-shadow-lg), inset 0 1px 0 var(--glass-border-top);
+  box-shadow: var(--glass-shadow-lg);
   animation: toastIn 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
   pointer-events: all;
   max-width: 300px;
   letter-spacing: -0.01em;
 }
 
+/* success — olive green */
 .toast-success {
-  background: rgba(52, 211, 153, 0.12);
-  border-color: rgba(52, 211, 153, 0.25);
+  background: rgba(96, 108, 56, 0.18);
+  border-color: rgba(96, 108, 56, 0.35);
   color: var(--success);
 }
 
+/* error — burnt sienna */
 .toast-error {
-  background: rgba(248, 113, 113, 0.12);
-  border-color: rgba(248, 113, 113, 0.25);
+  background: rgba(201, 122, 58, 0.16);
+  border-color: rgba(201, 122, 58, 0.32);
   color: var(--danger);
 }
 
+/* warn — amber */
 .toast-warn {
-  background: rgba(251, 191, 36, 0.12);
-  border-color: rgba(251, 191, 36, 0.25);
+  background: rgba(221, 161, 94, 0.16);
+  border-color: rgba(221, 161, 94, 0.32);
   color: var(--warn);
 }
 
+/* info — cream glass */
 .toast-info {
   background: var(--glass-bg-strong);
   color: var(--text);
 }
 
-/* Mobile: toasts go to bottom center */
 @media (max-width: 600px) {
   .toast { max-width: calc(100vw - 32px); }
 }

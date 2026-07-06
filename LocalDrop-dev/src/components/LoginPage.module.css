@@ -144,7 +144,7 @@
   margin-top: 14px;
   padding: 10px 14px;
   background: var(--danger-dim);
-  border: 1px solid rgba(248, 113, 113, 0.20);
+  border: 1px solid rgba(201, 122, 58, 0.20);
   border-radius: var(--radius-md);
   backdrop-filter: var(--glass-blur-xs);
   -webkit-backdrop-filter: var(--glass-blur-xs);
@@ -198,7 +198,7 @@
 .attemptsBar {
   position: absolute;
   left: 0; top: 0; bottom: 0;
-  background: rgba(248, 113, 113, 0.15);
+  background: rgba(201, 122, 58, 0.15);
   transition: width 0.4s ease;
 }
 

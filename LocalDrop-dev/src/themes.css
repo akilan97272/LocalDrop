@@ -1,7 +1,11 @@
 /* ══════════════════════════════════════════════════
    LocalDrop — Theme System
-   Primary accent: emerald green (#1db954 family)
-   matching the LocalDrop logo mark.
+   Palette: Earthy / Forest
+     #606c38  olive green   (primary accent)
+     #283618  dark forest   (dark bg base)
+     #fefae0  warm cream    (light bg base)
+     #dda15e  amber tan     (secondary accent / warm)
+     #bc6c25  burnt sienna  (hover / danger-adjacent)
 ══════════════════════════════════════════════════ */
 
 :root {
@@ -21,120 +25,133 @@
 }
 
 /* ══════════════════════════════════════════════════
-   DARK THEME
+   DARK THEME  — forest floor at night
 ══════════════════════════════════════════════════ */
 [data-theme="dark"],
 :root {
-  --bg: #060d09;
+  /* Scene */
+  --bg: #111a0d;
 
-  --glass-bg:           rgba(255, 255, 255, 0.068);
-  --glass-bg-hover:     rgba(255, 255, 255, 0.095);
-  --glass-bg-strong:    rgba(255, 255, 255, 0.108);
-  --glass-bg-deeper:    rgba(255, 255, 255, 0.036);
+  /* Glass panels */
+  --glass-bg:           rgba(255, 255, 255, 0.058);
+  --glass-bg-hover:     rgba(255, 255, 255, 0.092);
+  --glass-bg-strong:    rgba(255, 255, 255, 0.105);
+  --glass-bg-deeper:    rgba(255, 255, 255, 0.034);
 
-  --glass-border:       rgba(255, 255, 255, 0.10);
-  --glass-border-hover: rgba(29, 185, 84, 0.40);
-  --glass-border-top:   rgba(255, 255, 255, 0.18);
+  --glass-border:       rgba(255, 255, 255, 0.09);
+  --glass-border-hover: rgba(96, 108, 56, 0.55);   /* olive tint on hover */
+  --glass-border-top:   rgba(255, 255, 255, 0.16);
 
-  --glass-shadow:    0 2px 8px rgba(0,0,0,0.32), 0 8px 32px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.10);
-  --glass-shadow-lg: 0 4px 16px rgba(0,0,0,0.40), 0 20px 60px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.12);
-  --glass-shadow-xl: 0 8px 32px rgba(0,0,0,0.50), 0 40px 80px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.14);
+  --glass-shadow:    0 2px 8px rgba(0,0,0,0.38), 0 8px 32px rgba(0,0,0,0.32),
+                     inset 0 1px 0 rgba(255,255,255,0.09);
+  --glass-shadow-lg: 0 4px 16px rgba(0,0,0,0.45), 0 20px 60px rgba(0,0,0,0.48),
+                     inset 0 1px 0 rgba(255,255,255,0.11);
+  --glass-shadow-xl: 0 8px 32px rgba(0,0,0,0.55), 0 40px 80px rgba(0,0,0,0.58),
+                     inset 0 1px 0 rgba(255,255,255,0.13);
 
   --glass-blur:    saturate(180%) blur(28px);
   --glass-blur-sm: saturate(160%) blur(16px);
   --glass-blur-xs: saturate(140%) blur(8px);
 
-  --card:        rgba(255, 255, 255, 0.06);
-  --card-hover:  rgba(255, 255, 255, 0.10);
-  --card-border: rgba(255, 255, 255, 0.10);
+  --card:        rgba(255, 255, 255, 0.055);
+  --card-hover:  rgba(255, 255, 255, 0.095);
+  --card-border: rgba(255, 255, 255, 0.09);
 
-  /* ── Green accent — logo match ── */
-  --accent:       #1db954;
-  --accent-dim:   rgba(29, 185, 84, 0.14);
-  --accent-hover: #22d460;
-  --accent-glow:  rgba(29, 185, 84, 0.38);
-  --accent2:      #0ea472;
-  --accent2-dim:  rgba(14, 164, 114, 0.14);
+  /* Primary accent — olive green #606c38 */
+  --accent:       #606c38;
+  --accent-dim:   rgba(96, 108, 56, 0.18);
+  --accent-hover: #728041;
+  --accent-glow:  rgba(96, 108, 56, 0.40);
 
-  /* Semantic */
-  --success:     #34d399;
-  --success-dim: rgba(52, 211, 153, 0.12);
-  --danger:      #f87171;
-  --danger-dim:  rgba(248, 113, 113, 0.12);
-  --warn:        #fbbf24;
-  --warn-dim:    rgba(251, 191, 36, 0.12);
+  /* Secondary accent — amber #dda15e */
+  --accent2:      #dda15e;
+  --accent2-dim:  rgba(221, 161, 94, 0.16);
 
-  --text:           rgba(255, 255, 255, 0.92);
-  --text-secondary: rgba(255, 255, 255, 0.55);
-  --muted:          rgba(255, 255, 255, 0.30);
+  /* Semantic colours mapped to palette */
+  --success:     #7fa052;          /* warm olive-green */
+  --success-dim: rgba(127, 160, 82, 0.14);
+  --danger:      #c97a3a;          /* burnt sienna-ish */
+  --danger-dim:  rgba(201, 122, 58, 0.14);
+  --warn:        #dda15e;          /* amber */
+  --warn-dim:    rgba(221, 161, 94, 0.14);
 
-  --scrollbar-thumb: rgba(29, 185, 84, 0.20);
-  --overlay:         rgba(0, 0, 0, 0.72);
+  /* Typography */
+  --text:           rgba(254, 250, 224, 0.92);   /* cream tint */
+  --text-secondary: rgba(254, 250, 224, 0.52);
+  --muted:          rgba(254, 250, 224, 0.28);
+
+  --scrollbar-thumb: rgba(96, 108, 56, 0.28);
+  --overlay:         rgba(10, 16, 6, 0.76);
   --divider:         rgba(255, 255, 255, 0.07);
 
-  /* Ambient orbs — green tinted */
-  --orb1: rgba(29, 185, 84, 0.10);
-  --orb2: rgba(14, 164, 114, 0.08);
-  --orb3: rgba(52, 211, 153, 0.06);
+  /* Ambient orbs */
+  --orb1: rgba(40, 54, 24, 0.55);     /* dark forest fill */
+  --orb2: rgba(96, 108, 56, 0.12);
+  --orb3: rgba(221, 161, 94, 0.07);
 
   --bg-image:        url('/background_dark.png');
-  --bg-image-filter: brightness(0.55) saturate(1.2);
+  --bg-image-filter: brightness(0.52) saturate(1.3);
 }
 
 /* ══════════════════════════════════════════════════
-   LIGHT THEME
+   LIGHT THEME  — warm parchment / sun on leaves
 ══════════════════════════════════════════════════ */
 [data-theme="light"] {
-  --bg: #edf5f0;
+  --bg: #fefae0;   /* cream */
 
-  --glass-bg:           rgba(255, 255, 255, 0.62);
-  --glass-bg-hover:     rgba(255, 255, 255, 0.78);
-  --glass-bg-strong:    rgba(255, 255, 255, 0.76);
-  --glass-bg-deeper:    rgba(255, 255, 255, 0.44);
+  --glass-bg:           rgba(255, 254, 240, 0.68);
+  --glass-bg-hover:     rgba(255, 254, 240, 0.84);
+  --glass-bg-strong:    rgba(255, 254, 240, 0.80);
+  --glass-bg-deeper:    rgba(255, 254, 240, 0.48);
 
-  --glass-border:       rgba(0, 0, 0, 0.07);
-  --glass-border-hover: rgba(29, 185, 84, 0.35);
-  --glass-border-top:   rgba(255, 255, 255, 0.90);
+  --glass-border:       rgba(40, 54, 24, 0.10);
+  --glass-border-hover: rgba(96, 108, 56, 0.40);
+  --glass-border-top:   rgba(255, 255, 255, 0.92);
 
-  --glass-shadow:    0 2px 8px rgba(0,0,0,0.08), 0 8px 32px rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.90);
-  --glass-shadow-lg: 0 4px 16px rgba(0,0,0,0.10), 0 20px 60px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.95);
-  --glass-shadow-xl: 0 8px 32px rgba(0,0,0,0.14), 0 40px 80px rgba(0,0,0,0.16), inset 0 1px 0 rgba(255,255,255,1);
+  --glass-shadow:    0 2px 8px rgba(40,54,24,0.10), 0 8px 32px rgba(40,54,24,0.08),
+                     inset 0 1px 0 rgba(255,255,255,0.88);
+  --glass-shadow-lg: 0 4px 16px rgba(40,54,24,0.12), 0 20px 60px rgba(40,54,24,0.11),
+                     inset 0 1px 0 rgba(255,255,255,0.94);
+  --glass-shadow-xl: 0 8px 32px rgba(40,54,24,0.16), 0 40px 80px rgba(40,54,24,0.14),
+                     inset 0 1px 0 rgba(255,255,255,1);
 
   --glass-blur:    saturate(200%) blur(28px);
   --glass-blur-sm: saturate(180%) blur(16px);
   --glass-blur-xs: saturate(160%) blur(8px);
 
-  --card:        rgba(255, 255, 255, 0.70);
-  --card-hover:  rgba(255, 255, 255, 0.88);
-  --card-border: rgba(0, 0, 0, 0.06);
+  --card:        rgba(255, 254, 240, 0.75);
+  --card-hover:  rgba(255, 254, 240, 0.92);
+  --card-border: rgba(40, 54, 24, 0.08);
 
-  /* ── Green accent — logo match ── */
-  --accent:       #16a34a;
-  --accent-dim:   rgba(22, 163, 74, 0.10);
-  --accent-hover: #15803d;
-  --accent-glow:  rgba(22, 163, 74, 0.22);
-  --accent2:      #0d9488;
-  --accent2-dim:  rgba(13, 148, 136, 0.10);
+  /* Primary accent — olive green (slightly deeper for light bg contrast) */
+  --accent:       #4a5429;
+  --accent-dim:   rgba(74, 84, 41, 0.12);
+  --accent-hover: #606c38;
+  --accent-glow:  rgba(74, 84, 41, 0.22);
 
-  --success:     #059669;
-  --success-dim: rgba(5, 150, 105, 0.10);
-  --danger:      #dc2626;
-  --danger-dim:  rgba(220, 38, 38, 0.08);
-  --warn:        #d97706;
-  --warn-dim:    rgba(217, 119, 6, 0.10);
+  /* Secondary — burnt sienna on light */
+  --accent2:      #bc6c25;
+  --accent2-dim:  rgba(188, 108, 37, 0.12);
 
-  --text:           rgba(0, 0, 0, 0.85);
-  --text-secondary: rgba(0, 0, 0, 0.50);
-  --muted:          rgba(0, 0, 0, 0.30);
+  --success:     #4a6741;
+  --success-dim: rgba(74, 103, 65, 0.11);
+  --danger:      #bc6c25;          /* burnt sienna = danger on light */
+  --danger-dim:  rgba(188, 108, 37, 0.10);
+  --warn:        #b8823d;
+  --warn-dim:    rgba(184, 130, 61, 0.12);
 
-  --scrollbar-thumb: rgba(22, 163, 74, 0.22);
-  --overlay:         rgba(0, 0, 0, 0.40);
-  --divider:         rgba(0, 0, 0, 0.06);
+  --text:           rgba(28, 35, 14, 0.88);   /* near-black forest */
+  --text-secondary: rgba(28, 35, 14, 0.52);
+  --muted:          rgba(28, 35, 14, 0.30);
 
-  --orb1: rgba(22, 163, 74, 0.08);
-  --orb2: rgba(13, 148, 136, 0.06);
-  --orb3: rgba(5, 150, 105, 0.05);
+  --scrollbar-thumb: rgba(74, 84, 41, 0.24);
+  --overlay:         rgba(28, 35, 14, 0.44);
+  --divider:         rgba(40, 54, 24, 0.08);
+
+  --orb1: rgba(96, 108, 56, 0.09);
+  --orb2: rgba(221, 161, 94, 0.10);
+  --orb3: rgba(188, 108, 37, 0.07);
 
   --bg-image:        url('/background_light.png');
-  --bg-image-filter: brightness(0.92) saturate(1.1);
+  --bg-image-filter: brightness(0.96) saturate(1.1);
 }

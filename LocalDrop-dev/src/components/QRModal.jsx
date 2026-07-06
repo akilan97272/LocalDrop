@@ -62,7 +62,7 @@ export default function QRModal({ onClose }) {
     setTimeout(() => setCopied(false), 1800);
   }
 
-  const qrColor = '#4f8ef7';
+  const qrColor = '#606c38';
   const qrSrc = url
     ? `https://api.qrserver.com/v1/create-qr-code/?size=220x220&color=${qrColor.replace('#','')}&bgcolor=00000000&qzone=1&data=${encodeURIComponent(url)}`
     : null;

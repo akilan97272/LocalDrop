@@ -295,7 +295,7 @@
 .pillNeutral {
   background: var(--accent-dim);
   color: var(--accent);
-  border: 1px solid rgba(79,142,247,0.20);
+  border: 1px solid rgba(96, 108, 56,0.20);
 }
 
 /* Mode toggle */

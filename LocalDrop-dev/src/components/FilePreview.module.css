@@ -74,7 +74,7 @@
   letter-spacing: 0.08em;
   color: var(--accent);
   background: var(--accent-dim);
-  border: 1px solid rgba(79,142,247,0.2);
+  border: 1px solid rgba(96, 108, 56,0.2);
   padding: 2px 8px;
   border-radius: 99px;
   flex-shrink: 0;
@@ -272,11 +272,11 @@
   color: #e2e8f0;
 }
 
-/* Syntax token colours */
-:global(.tok-kw)  { color: #c678dd; font-weight: 600; }
-:global(.tok-str) { color: #98c379; }
-:global(.tok-num) { color: #d19a66; }
-:global(.tok-cmt) { color: #5c6370; font-style: italic; }
+/* Syntax token colours — earthy warmth */
+:global(.tok-kw)  { color: #dda15e; font-weight: 600; }  /* amber — keywords */
+:global(.tok-str) { color: #a3b86a; }                     /* olive-lime — strings */
+:global(.tok-num) { color: #bc6c25; }                     /* sienna — numbers */
+:global(.tok-cmt) { color: #5a6642; font-style: italic; } /* dark olive — comments */
 
 /* ── Unsupported ── */
 .unsupported {

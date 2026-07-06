@@ -289,7 +289,7 @@ function VersionsPanel({ file, onRestored }) {
             background:i===0?'var(--accent-dim)':'var(--glass-bg)',
             color:i===0?'var(--accent)':'var(--muted)',
             padding:'2px 8px',borderRadius:'99px',
-            border:`1px solid ${i===0?'rgba(29,185,84,0.25)':'var(--glass-border)'}`,
+            border:`1px solid ${i===0?'rgba(96,108,56,0.25)':'var(--glass-border)'}`,
             flexShrink:0,
           }}>
             v{v.version}{i===0?' · latest':''}
