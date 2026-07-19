@@ -12,3 +12,5 @@ logs/*
 .sessions/*
 .revoked_tokens
 .config
+.activity_main
+.chat_main
