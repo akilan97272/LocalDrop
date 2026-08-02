@@ -29,8 +29,29 @@ from pydantic import BaseModel, field_validator
 #  Configuration
 # ??????????????????????????????????????????????????????????????????
 
-UPLOAD_FOLDER      = Path(__file__).parent / "uploads"
-CLIPBOARD_FILE     = Path(__file__).parent / ".clipboard"
+BASE_DIR = Path(__file__).parent
+
+# Persistent data directory.
+# Defaults to the project directory so local development behaves exactly
+# as before. Docker can override it with LOCALDROP_DATA_DIR=/srv/LocalDrop.
+DATA_DIR = Path(os.getenv("LOCALDROP_DATA_DIR", str(BASE_DIR)))
+
+STATIC_DIR = BASE_DIR / "static"
+
+UPLOAD_FOLDER = DATA_DIR / "uploads"
+CLIPBOARD_FILE = DATA_DIR / ".clipboard"
+CONFIG_FILE = DATA_DIR / ".config"
+LOG_DIR = DATA_DIR / "logs"
+KEY_FILE = DATA_DIR / ".secret_key"
+SESSIONS_DIR = DATA_DIR / ".sessions"
+
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+UPLOAD_FOLDER.mkdir(parents=True, exist_ok=True)
+LOG_DIR.mkdir(parents=True, exist_ok=True)
+SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
+
+
+
 MAX_FILE_SIZE      = int(os.environ.get("LOCALDROP_MAX_MB", 500)) * 1024 * 1024
 _DEFAULT_MAX_MB    = int(os.environ.get("LOCALDROP_MAX_MB", 500))
 APP_PASSWORD: Optional[str] = os.environ.get("LOCALDROP_PASSWORD") or None
@@ -45,7 +66,7 @@ _VALID_TOKENS: set[str] = set()
 
 # Runtime-settable global max upload size (overrides _DEFAULT_MAX_MB if set).
 # Stored in .config so it's shared across Gunicorn workers.
-_CONFIG_FILE = Path(__file__).parent / ".config"
+
 
 
 def _read_config() -> dict:
@@ -73,14 +94,6 @@ def _set_max_mb(mb: int) -> None:
     cfg = _read_config()
     cfg["max_mb"] = mb
     _write_config(cfg)
-
-
-# ??????????????????????????????????????????????????????????????????
-#  Logging
-# ??????????????????????????????????????????????????????????????????
-
-_LOG_DIR = Path(__file__).parent / "logs"
-_LOG_DIR.mkdir(exist_ok=True)
 
 
 class _JsonFormatter(logging.Formatter):
@@ -149,12 +162,11 @@ def safe_audit(event: str, **extra) -> None:
 #  Secret key (file-persisted across uvicorn reloads)
 # ??????????????????????????????????????????????????????????????????
 
-_KEY_FILE = Path(__file__).parent / ".secret_key"
-if _KEY_FILE.exists():
-    SECRET_KEY = _KEY_FILE.read_bytes()
+if KEY_FILE.exists():
+    SECRET_KEY = KEY_FILE.read_bytes()
 else:
     SECRET_KEY = secrets.token_bytes(32)
-    _KEY_FILE.write_bytes(SECRET_KEY)
+    KEY_FILE.write_bytes(SECRET_KEY)
 
 UPLOAD_FOLDER.mkdir(parents=True, exist_ok=True)
 
@@ -863,9 +875,7 @@ def api_download_bulk(
 #  only accessible to users holding a valid token for that room.
 # ==========================================================================
 
-_SESSIONS_DIR = Path(__file__).parent / ".sessions"
-_SESSIONS_DIR.mkdir(exist_ok=True)
-_SESSIONS_DB  = _SESSIONS_DIR / "sessions.json"
+SESSIONS_DB  = SESSIONS_DIR / "sessions.json"
 
 MAIN_SESSION  = "main"
 
@@ -875,8 +885,8 @@ MAIN_SESSION  = "main"
 def _db_read() -> dict:
     """Read sessions.json. Returns {} if missing or corrupt."""
     try:
-        if _SESSIONS_DB.exists():
-            return json.loads(_SESSIONS_DB.read_text(encoding="utf-8"))
+        if SESSIONS_DB.exists():
+            return json.loads(SESSIONS_DB.read_text(encoding="utf-8"))
     except Exception:
         pass
     return {}
@@ -884,10 +894,10 @@ def _db_read() -> dict:
 
 def _db_write(db: dict) -> None:
     """Atomically write sessions.json."""
-    tmp = _SESSIONS_DB.with_suffix(".tmp")
+    tmp = SESSIONS_DB.with_suffix(".tmp")
     tmp.write_text(json.dumps(db, indent=2), encoding="utf-8")
     tmp.chmod(0o600)
-    tmp.replace(_SESSIONS_DB)
+    tmp.replace(SESSIONS_DB)
 
 
 # ?? Per-room manifest ??????????????????????????????????????????????

@@ -1,0 +1,28 @@
+# Git
+.git
+.github
+.gitignore
+
+# Python
+venv/
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Node
+LocalDrop-dev/node_modules
+LocalDrop-dev/dist
+
+# Local data
+uploads/
+logs/
+.sessions/
+
+# Build output
+static/
+
+# IDE
+.vscode/
+.idea/
+
+*.log
