@@ -1,41 +1,52 @@
-import { logout } from '../api/client';
+import { CloudUpload, Moon, QrCode, Radio, Sun, LogOut } from 'lucide-react';
 import styles from './Header.module.css';
 
-export default function Header({ serverInfo, session, isMainSession, onQR, theme, onToggleTheme, onLogout }) {
+export default function Header({
+  serverInfo,
+  session,
+  isMainSession,
+  onQR,
+  theme,
+  onToggleTheme,
+  onLogout,
+  onTransfers,
+  transferCount = 0,
+}) {
   return (
-    <header className={`${styles.header} glass`}>
-      <div className={styles.logo}>
-        <span className={styles.logoIcon}>📡</span>
-        <span className={styles.logoText}>
-          Local<span>Drop</span>
-        </span>
-        {/* Session badge */}
-        <div className={`${styles.sessionBadge} ${isMainSession ? styles.sessionMain : styles.sessionRoom}`}>
-          {isMainSession ? '🏠 Main' : `🔒 ${session}`}
-        </div>
+    <header className={styles.header}>
+      <div className={styles.brand}>
+        <span className={styles.brandIcon}><Radio size={18} /></span>
+        <span>Local<span>Drop</span></span>
+      </div>
+
+      <div className={styles.context}>
+        <span className={styles.statusDot} />
+        <span>Network ready</span>
+        <span className={styles.divider} />
+        <span className={styles.sessionName}>{isMainSession ? 'Main session' : session}</span>
+      </div>
+
+      <div className={styles.mobileContext}>
+        <span className={styles.statusDot} />
+        <span>{isMainSession ? 'Main' : session}</span>
       </div>
 
       <div className={styles.controls}>
         {serverInfo && (
-          <button className={`${styles.badge}`} onClick={onQR} title="Show QR code">
-            <span className={styles.dot} />
-            <span className={`${styles.badgeAddr} mono`}>
-              {serverInfo.ip}:{serverInfo.port}
-            </span>
-            <span className={styles.qrLabel}>◈ QR</span>
+          <button className={styles.networkButton} onClick={onQR} title="Open connection QR">
+            <QrCode size={15} />
+            <span className="mono">{serverInfo.ip}:{serverInfo.port}</span>
           </button>
         )}
-
-        <button className={styles.iconBtn} onClick={onToggleTheme} title="Toggle theme">
-          {theme === 'dark' ? '☀️' : '🌙'}
+        <button className={styles.iconButton} onClick={onTransfers} title="Open transfer queue">
+          <CloudUpload size={17} />
+          {transferCount > 0 && <span className={styles.transferBadge}>{transferCount}</span>}
         </button>
-
-        <button
-          className={`${styles.iconBtn} ${styles.leaveBtn}`}
-          onClick={onLogout}
-          title={isMainSession ? 'Switch session' : 'Leave session'}
-        >
-          {isMainSession ? '⊞' : '⏏'}
+        <button className={styles.iconButton} onClick={onToggleTheme} title="Toggle theme">
+          {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+        </button>
+        <button className={`${styles.iconButton} ${styles.logoutButton}`} onClick={onLogout} title={isMainSession ? 'Switch session' : 'Leave session'}>
+          <LogOut size={17} />
         </button>
       </div>
     </header>

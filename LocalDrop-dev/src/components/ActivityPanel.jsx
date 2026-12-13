@@ -1,15 +1,16 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Activity, Download, RotateCcw, Trash2, UserPlus, XCircle, Zap } from 'lucide-react';
 import { getActivity } from '../api/client';
 import styles from './ActivityPanel.module.css';
 
 const EVENT_META = {
-  upload:  { icon: '⬆️', label: 'uploaded',  color: 'var(--accent)'  },
-  delete:  { icon: '🗑',  label: 'deleted',   color: 'var(--danger)'  },
-  restore: { icon: '↩️', label: 'restored',  color: 'var(--warn)'    },
-  join:    { icon: '🔓', label: 'joined',    color: 'var(--success)' },
-  create:  { icon: '✦',  label: 'created',   color: 'var(--accent)'  },
-  disband: { icon: '💥', label: 'disbanded', color: 'var(--danger)'  },
-  default: { icon: '•',  label: '',          color: 'var(--muted)'   },
+  upload: { icon: Download, color: 'var(--accent)' },
+  delete: { icon: Trash2, color: 'var(--danger)' },
+  restore: { icon: RotateCcw, color: 'var(--warn)' },
+  join: { icon: UserPlus, color: 'var(--success)' },
+  create: { icon: Zap, color: 'var(--accent)' },
+  disband: { icon: XCircle, color: 'var(--danger)' },
+  default: { icon: Activity, color: 'var(--muted)' },
 };
 
 function timeAgo(ts) {
@@ -22,14 +23,13 @@ function timeAgo(ts) {
 
 function EventRow({ event }) {
   const meta = EVENT_META[event.type] || EVENT_META.default;
+  const Icon = meta.icon;
   const target = event.target || '';
   const basename = target.includes('/') ? target.split('/').pop() : target;
 
   return (
     <div className={styles.row}>
-      <span className={styles.rowIcon} style={{ color: meta.color }}>
-        {meta.icon}
-      </span>
+      <span className={styles.rowIcon} style={{ color: meta.color }}><Icon size={16}/></span>
       <div className={styles.rowBody}>
         <span className={styles.rowText}>
           <strong className={styles.rowType} style={{ color: meta.color }}>
@@ -93,15 +93,15 @@ export default function ActivityPanel({ active }) {
   return (
     <div className={styles.wrap}>
       <div className={styles.header}>
-        <span className={styles.headerIcon}>📋</span>
+        <span className={styles.headerIcon}><Activity size={18}/></span>
         <span className={styles.headerTitle}>Activity</span>
         <span className={styles.headerCount}>{events.length} events</span>
-        <button className={styles.refreshBtn} onClick={() => load()} title="Refresh">↻</button>
+        <button className={styles.refreshBtn} onClick={() => load()} title="Refresh"><RotateCcw size={15}/></button>
       </div>
 
       {events.length === 0 ? (
         <div className={`${styles.empty} glass`}>
-          <span className={styles.emptyIcon}>📭</span>
+          <span className={styles.emptyIcon}><Activity size={28}/></span>
           <p>No activity yet in this room.</p>
         </div>
       ) : (

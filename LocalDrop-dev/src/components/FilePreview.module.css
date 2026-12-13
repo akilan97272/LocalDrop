@@ -340,8 +340,14 @@
 
 /* Mobile */
 @media (max-width: 600px) {
-  .backdrop { padding: 8px; align-items: flex-end; }
-  .modal { max-height: 92dvh; border-radius: var(--radius-2xl) var(--radius-2xl) var(--radius-lg) var(--radius-lg); }
+  .backdrop { padding: 0; align-items: stretch; }
+  .modal { max-height: 100dvh; height: 100dvh; border-radius: 0; border-left:0; border-right:0; }
+  .modalHeader { padding: 10px 12px; }
+  .headerActions { gap:4px; }
+  .hBtn,.hBtnClose { width:44px;height:44px; }
+  .headerName { font-size:.82rem; }
+  .navBar { padding:10px 12px; }
+  .navBtn { min-height:44px; }
   .headerMeta { display: none; }
   .img { max-height: 55vh; }
   .video { max-height: 45vh; }

@@ -13,6 +13,7 @@ import ChatPanel       from './components/ChatPanel';
 import ActivityPanel  from './components/ActivityPanel';
 import QRModal       from './components/QRModal';
 import SettingsPanel from './components/SettingsPanel';
+import TransferPanel from './components/TransferPanel';
 
 import './themes.css';
 import './globals.css';
@@ -39,6 +40,9 @@ export default function App() {
   const [files, setFiles]         = useState([]);
   const [serverInfo, setServerInfo] = useState(null);
   const [showQR, setShowQR]       = useState(false);
+  const [showTransfers, setShowTransfers] = useState(false);
+  const [transferQueue, setTransferQueue] = useState([]);
+  const [settingsTarget, setSettingsTarget] = useState('appearance');
   const [theme, toggleTheme]      = useTheme();
 
   // ── Bootstrap ───────────────────────────────────────────────────
@@ -154,47 +158,67 @@ export default function App() {
           theme={theme}
           onToggleTheme={toggleTheme}
           onLogout={handleLeaveSession}
+          onTransfers={() => setShowTransfers(true)}
+          transferCount={transferQueue.filter((item) => item.status === 'uploading').length}
         />
 
-        <TabBar active={tab} onChange={setTab} />
+        <TabBar
+          active={tab}
+          onChange={setTab}
+          session={session}
+          serverInfo={serverInfo}
+          onOpenSettings={(section) => {
+            setSettingsTarget(section);
+            setTab('settings');
+          }}
+          onQR={() => setShowQR(true)}
+          onLogout={handleLeaveSession}
+        />
 
-        {tab === 'files' && (
-          <div>
-            <UploadZone onUploadDone={fetchFiles} />
-            <FileList files={files} onRefresh={fetchFiles} />
-          </div>
-        )}
+        <main className={styles.main}>
+          {tab === 'files' && (
+            <>
+              <UploadZone onUploadDone={fetchFiles} onQueueChange={setTransferQueue} />
+              <FileList files={files} onRefresh={fetchFiles} />
+            </>
+          )}
 
-        {tab === 'clipboard' && (
-          <ClipboardPanel active={tab === 'clipboard'} />
-        )}
+          {tab === 'clipboard' && (
+            <ClipboardPanel active={tab === 'clipboard'} />
+          )}
 
-        {tab === 'chat' && (
-          <ChatPanel active={tab === 'chat'} />
-        )}
+          {tab === 'chat' && (
+            <ChatPanel active={tab === 'chat'} />
+          )}
 
-        {tab === 'activity' && (
-          <ActivityPanel active={tab === 'activity'} />
-        )}
+          {tab === 'activity' && (
+            <ActivityPanel active={tab === 'activity'} />
+          )}
 
-        {tab === 'settings' && (
-          <SettingsPanel
-            active={tab === 'settings'}
-            session={session}
-            isMainSession={isMainSession}
-            onDisbanded={() => {
-              // Session is gone — kick back to picker
-              localStorage.removeItem('localdrop_token');
-              localStorage.removeItem('localdrop_session');
-              setSession('main');
-              setFiles([]);
-              setPhase('picker');
-            }}
-          />
-        )}
+          {tab === 'settings' && (
+            <SettingsPanel
+              active={tab === 'settings'}
+              session={session}
+              isMainSession={isMainSession}
+              theme={theme}
+              onToggleTheme={toggleTheme}
+              initialSection={settingsTarget}
+              onDisbanded={() => {
+                localStorage.removeItem('localdrop_token');
+                localStorage.removeItem('localdrop_session');
+                setSession('main');
+                setFiles([]);
+                setPhase('picker');
+              }}
+            />
+          )}
+        </main>
       </div>
 
       {showQR && <QRModal onClose={() => setShowQR(false)} />}
+      {showTransfers && (
+        <TransferPanel queue={transferQueue} onClose={() => setShowTransfers(false)} />
+      )}
     </ToastProvider>
   );
 }

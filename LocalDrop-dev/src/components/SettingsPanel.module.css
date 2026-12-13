@@ -5,10 +5,25 @@
   animation: slideUp 0.35s ease;
 }
 
+.pageHeader { display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:18px; }
+.pageHeader h1 { font-size:1.55rem;letter-spacing:-.035em; }
+.pageHeader p { margin-top:5px;color:var(--text-secondary);font-size:.84rem; }
+.settingsNav { display:flex;gap:5px;flex-wrap:wrap; }
+.settingsNav a { display:flex;align-items:center;gap:6px;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text-secondary);text-decoration:none;font-size:.72rem; }
+.settingsNav a:hover { color:var(--accent);border-color:var(--accent); }
+.settingsGrid { display:flex;flex-direction:column;gap:16px;max-width:880px;margin:auto; }
+.settingsGrid > div { display:flex;flex-direction:column;gap:16px; }
+.themeToggle { display:flex;gap:6px;padding:4px;border:1px solid var(--border);border-radius:10px;background:var(--surface-soft); }
+.themeToggle button { flex:1;height:38px;display:flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:8px;background:transparent;color:var(--text-secondary);cursor:pointer;font-size:.78rem; }
+.themeToggle .themeActive { background:var(--surface-elevated);color:var(--accent);box-shadow:var(--shadow-sm); }
+@media(max-width:700px){.pageHeader{align-items:flex-start;flex-direction:column}.settingsNav{width:100%}.settingsNav a{flex:1;justify-content:center}}
+
 /* ── Section card ── */
 .section {
   border-radius: var(--radius-xl);
   padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
 }
 
 .sectionHeader {

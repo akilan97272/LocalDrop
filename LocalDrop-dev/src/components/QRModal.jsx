@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
+import { Check, Copy, Radio, X } from 'lucide-react';
 import styles from './QRModal.module.css';
 
 export default function QRModal({ onClose }) {
@@ -85,11 +86,11 @@ export default function QRModal({ onClose }) {
         <div className={styles.handle} />
 
         {/* Close button */}
-        <button className={styles.close} onClick={close} aria-label="Close">✕</button>
+        <button className={styles.close} onClick={close} aria-label="Close"><X size={16}/></button>
 
         {/* Header */}
         <div className={styles.header}>
-          <span className={styles.headerIcon}>📡</span>
+          <span className={styles.headerIcon}><Radio size={23}/></span>
           <h2 className={styles.title}>Scan to Connect</h2>
           <p className={styles.sub}>Open on any device on the same Wi-Fi</p>
         </div>
@@ -122,8 +123,13 @@ export default function QRModal({ onClose }) {
           title="Tap to copy URL"
         >
           <span className={styles.urlText}>{url || 'Loading…'}</span>
-          <span className={styles.urlCopyHint}>{copied ? '✓ Copied' : '⎘'}</span>
+          <span className={styles.urlCopyHint}>{copied ? <><Check size={14}/> Copied</> : <><Copy size={14}/> Copy</>}</span>
         </button>
+        <div className={styles.instructions}>
+          <strong>How to connect</strong>
+          <span>Scan this code with a phone or tablet on the same local network. If scanning is unavailable, copy the address above.</span>
+        </div>
+        <div className={styles.status}><span /> Connection ready</div>
       </div>
     </div>
   );

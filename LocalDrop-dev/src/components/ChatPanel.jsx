@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { ArrowUp, Edit3, MessageCircle, Trash2 } from 'lucide-react';
 import { getChat, sendChatMessage, clearChat } from '../api/client';
 import { useToast } from '../hooks/useToast';
 import styles from './ChatPanel.module.css';
@@ -54,7 +55,7 @@ function NamePrompt({ onSet }) {
 
   return (
     <div className={`${styles.namePrompt} glass`}>
-      <span className={styles.namePromptIcon}>💬</span>
+      <span className={styles.namePromptIcon}><MessageCircle size={26} /></span>
       <div className={styles.namePromptTitle}>What should we call you?</div>
       <div className={styles.namePromptSub}>This name shows next to your messages in this room.</div>
       <form onSubmit={handleSubmit} className={styles.namePromptForm}>
@@ -228,7 +229,7 @@ export default function ChatPanel({ active }) {
       {/* Header */}
       <div className={styles.header}>
         <div className={styles.headerLeft}>
-          <span className={styles.headerIcon}>💬</span>
+          <span className={styles.headerIcon}><MessageCircle size={18} /></span>
           <span className={styles.headerTitle}>Room Chat</span>
         </div>
         <div className={styles.headerRight}>
@@ -236,9 +237,9 @@ export default function ChatPanel({ active }) {
             You: <strong style={{ color: colorForName(myName) }}>{myName}</strong>
           </span>
           <button className={styles.changeNameBtn} onClick={() => setMyName('') || localStorage.removeItem(NAME_KEY)}>
-            ✎
+            <Edit3 size={15} />
           </button>
-          <button className={styles.clearBtn} onClick={handleClear} title="Clear chat">🗑</button>
+          <button className={styles.clearBtn} onClick={handleClear} title="Clear chat"><Trash2 size={15} /></button>
         </div>
       </div>
 
@@ -278,7 +279,7 @@ export default function ChatPanel({ active }) {
           onClick={handleSend}
           disabled={!draft.trim() || sending}
         >
-          {sending ? <span className={styles.sendSpinner} /> : '➤'}
+          {sending ? <span className={styles.sendSpinner} /> : <ArrowUp size={18} />}
         </button>
       </div>
     </div>

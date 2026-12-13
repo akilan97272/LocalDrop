@@ -71,18 +71,18 @@ _VALID_TOKENS: set[str] = set()
 
 def _read_config() -> dict:
     try:
-        if _CONFIG_FILE.exists():
-            return json.loads(_CONFIG_FILE.read_text(encoding="utf-8"))
+        if CONFIG_FILE.exists():
+            return json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
     except Exception:
         pass
     return {}
 
 
 def _write_config(data: dict) -> None:
-    tmp = _CONFIG_FILE.with_suffix(".tmp")
+    tmp = CONFIG_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
     tmp.chmod(0o600)
-    tmp.replace(_CONFIG_FILE)
+    tmp.replace(CONFIG_FILE)
 
 
 def _get_max_mb() -> int:
@@ -119,7 +119,7 @@ class _JsonFormatter(logging.Formatter):
 
 
 _handler = RotatingFileHandler(
-    _LOG_DIR / "app.log", maxBytes=5_000_000, backupCount=3
+    LOG_DIR / "app.log", maxBytes=5_000_000, backupCount=3
 )
 _handler.setFormatter(_JsonFormatter())
 
@@ -133,7 +133,7 @@ log.addHandler(logging.StreamHandler())
 # audit.info(...) always has it available no matter what gets edited
 # above or below this point.
 _audit_handler = RotatingFileHandler(
-    _LOG_DIR / "audit.log", maxBytes=5_000_000, backupCount=5
+    LOG_DIR / "audit.log", maxBytes=5_000_000, backupCount=5
 )
 _audit_handler.setFormatter(_JsonFormatter())
 
@@ -1145,7 +1145,7 @@ def _safe_session_name(name: str) -> str:
 # ?? Core session helpers ???????????????????????????????????????????
 
 def _session_dir(safe_name: str) -> Path:
-    return _SESSIONS_DIR / safe_name
+    return SESSIONS_DIR / safe_name
 
 
 def _session_exists(safe_name: str) -> bool:

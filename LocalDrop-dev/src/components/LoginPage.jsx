@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { Eye, EyeOff, LockKeyhole, Radio } from 'lucide-react';
 import { login, getLockoutStatus } from '../api/client';
 import styles from './LoginPage.module.css';
 
@@ -20,7 +21,7 @@ function LockoutTimer({ seconds, onExpired }) {
   const s = remaining % 60;
   return (
     <div className={styles.lockout}>
-      <span className={styles.lockoutIcon}>🔒</span>
+      <span className={styles.lockoutIcon}><LockKeyhole size={25}/></span>
       <div>
         <div className={styles.lockoutTitle}>Too many failed attempts</div>
         <div className={styles.lockoutTimer}>
@@ -94,7 +95,7 @@ export default function LoginPage({ onSuccess }) {
   return (
     <div className={styles.wrap}>
       <div className={`${styles.card} glass-strong`}>
-        <span className={styles.icon}>📡</span>
+        <span className={styles.icon}><Radio size={28}/></span>
         <h1 className={styles.title}>Local<span>Drop</span></h1>
         <p className={styles.sub}>Enter the password to access the file server.</p>
 
@@ -119,7 +120,7 @@ export default function LoginPage({ onSuccess }) {
                 tabIndex={-1}
                 aria-label={showPw ? 'Hide password' : 'Show password'}
               >
-                {showPw ? '🙈' : '👁'}
+                {showPw ? <EyeOff size={17}/> : <Eye size={17}/>}
               </button>
             </div>
 

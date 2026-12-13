@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { Check, ChevronLeft, ChevronRight, Copy, Download, FileQuestion, Music, Trash2, X } from 'lucide-react';
 import { previewUrl, downloadFile, getFileVersions, restoreFileVersion } from '../api/client';
 import { useToast } from '../hooks/useToast';
 import styles from './FilePreview.module.css';
@@ -128,7 +129,7 @@ function VideoPreview({ file }) {
 function AudioPreview({ file }) {
   return (
     <div className={styles.audioWrap}>
-      <span className={styles.audioIcon}>🎵</span>
+      <span className={styles.audioIcon}><Music size={32}/></span>
       <div className={styles.audioName}>{file.name}</div>
       <div className={styles.audioSize}>{file.size_human}</div>
       <audio controls className={styles.audio} src={previewUrl(file.name)}>
@@ -196,7 +197,7 @@ function CodePreview({ file }) {
               className={`${styles.copyCodeBtn} ${copied ? styles.copyCodeBtnDone : ''}`}
               onClick={handleCopy}
             >
-              {copied ? '✓ Copied' : '⎘ Copy'}
+              {copied ? <><Check size={14}/> Copied</> : <><Copy size={14}/> Copy</>}
             </button>
           </>
         )}
@@ -229,7 +230,7 @@ function CodePreview({ file }) {
 function UnsupportedPreview({ file }) {
   return (
     <div className={styles.unsupported}>
-      <span className={styles.unsupportedIcon}>🗂</span>
+      <span className={styles.unsupportedIcon}><FileQuestion size={34}/></span>
       <div className={styles.unsupportedName}>{file.name}</div>
       <div className={styles.unsupportedSub}>
         No preview available for <strong>.{ext(file.name)}</strong> files
@@ -366,9 +367,9 @@ export default function FilePreview({ file, onClose, onDownload, onDelete, onPre
             <span className={styles.headerMeta}>{file.size_human} · {file.uploaded}</span>
           </div>
           <div className={styles.headerActions}>
-            <button className={styles.hBtn} onClick={onDownload} title="Download">⬇</button>
-            <button className={`${styles.hBtn} ${styles.hBtnDanger}`} onClick={onDelete} title="Delete">🗑</button>
-            <button className={styles.hBtnClose} onClick={close} title="Close">✕</button>
+            <button className={styles.hBtn} onClick={onDownload} title="Download"><Download size={16}/></button>
+            <button className={`${styles.hBtn} ${styles.hBtnDanger}`} onClick={onDelete} title="Delete"><Trash2 size={16}/></button>
+            <button className={styles.hBtnClose} onClick={close} title="Close"><X size={15}/></button>
           </div>
         </div>
 
@@ -394,11 +395,11 @@ export default function FilePreview({ file, onClose, onDownload, onDelete, onPre
             <button
               className={`${styles.navBtn} ${!hasPrev ? styles.navBtnDisabled : ''}`}
               onClick={onPrev} disabled={!hasPrev}
-            >← Prev</button>
+            ><ChevronLeft size={15}/> Prev</button>
             <button
               className={`${styles.navBtn} ${!hasNext ? styles.navBtnDisabled : ''}`}
               onClick={onNext} disabled={!hasNext}
-            >Next →</button>
+            >Next <ChevronRight size={15}/></button>
           </div>
         )}
       </div>

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { HardDrive, Moon, Network, Palette, Shield, Sun } from 'lucide-react';
 import { setPassword, getServerInfo, setMaxUploadSize, disbandSession, getSessionInfo, setRoomLimit, setRoomTTL } from '../api/client';
 import { useToast } from '../hooks/useToast';
 import styles from './SettingsPanel.module.css';
@@ -575,7 +576,22 @@ function DisbandSection({ session, isMain, onDisbanded }) {
 
 // ── Main export ───────────────────────────────────────────────────
 
-export default function SettingsPanel({ active, session, isMainSession, onDisbanded }) {
+function AppearanceSection({ theme, onToggleTheme }) {
+  return (
+    <section id="appearance" className={`${styles.section} glass`}>
+      <div className={styles.sectionHeader}>
+        <span className={styles.sectionIcon}><Palette size={20}/></span>
+        <div><div className={styles.sectionTitle}>Appearance</div><div className={styles.sectionSub}>Choose the interface theme.</div></div>
+      </div>
+      <div className={styles.themeToggle}>
+        <button className={theme === 'light' ? styles.themeActive : ''} onClick={theme === 'dark' ? onToggleTheme : undefined}><Sun size={16}/> Light</button>
+        <button className={theme === 'dark' ? styles.themeActive : ''} onClick={theme === 'light' ? onToggleTheme : undefined}><Moon size={16}/> Dark</button>
+      </div>
+    </section>
+  );
+}
+
+export default function SettingsPanel({ active, session, isMainSession, onDisbanded, theme, onToggleTheme, initialSection = 'appearance' }) {
   const [serverInfo, setServerInfo] = useState(null);
 
   async function reload() {
@@ -587,21 +603,37 @@ export default function SettingsPanel({ active, session, isMainSession, onDisban
 
   useEffect(() => { if (active) reload(); }, [active]);
 
+  useEffect(() => {
+    if (!active || !initialSection) return;
+    requestAnimationFrame(() => {
+      document.getElementById(initialSection)?.scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        block: 'start',
+      });
+    });
+  }, [active, initialSection]);
+
   return (
     <div className={styles.wrap}>
-      <PasswordSection    serverInfo={serverInfo} onChanged={reload} />
-      <UploadSizeSection  serverInfo={serverInfo} onChanged={reload} />
-      <RoomSection
-        session={session || 'main'}
-        isMain={isMainSession}
-        serverInfo={serverInfo}
-      />
-      <DisbandSection
-        session={session || 'main'}
-        isMain={isMainSession}
-        onDisbanded={onDisbanded}
-      />
-      <ServerInfoSection  serverInfo={serverInfo} />
+      <header className={styles.pageHeader}>
+        <div><h1>Settings</h1><p>Manage appearance, network, security, storage and session preferences.</p></div>
+        <nav className={styles.settingsNav} aria-label="Settings sections">
+          <a href="#appearance"><Palette size={14}/> Appearance</a>
+          <a href="#network"><Network size={14}/> Network</a>
+          <a href="#security"><Shield size={14}/> Security</a>
+          <a href="#storage"><HardDrive size={14}/> Storage</a>
+        </nav>
+      </header>
+      <div className={styles.settingsGrid}>
+        <AppearanceSection theme={theme} onToggleTheme={onToggleTheme} />
+        <div id="network"><ServerInfoSection serverInfo={serverInfo} /></div>
+        <div id="security"><PasswordSection serverInfo={serverInfo} onChanged={reload} /></div>
+        <div id="storage"><UploadSizeSection serverInfo={serverInfo} onChanged={reload} /></div>
+        <div id="session">
+          <RoomSection session={session || 'main'} isMain={isMainSession} serverInfo={serverInfo} />
+          <DisbandSection session={session || 'main'} isMain={isMainSession} onDisbanded={onDisbanded} />
+        </div>
+      </div>
     </div>
   );
 }
