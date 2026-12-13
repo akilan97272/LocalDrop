@@ -13,7 +13,8 @@ import ChatPanel       from './components/ChatPanel';
 import ActivityPanel  from './components/ActivityPanel';
 import QRModal       from './components/QRModal';
 import SettingsPanel from './components/SettingsPanel';
-import TransferPanel from './components/TransferPanel';
+import TransferQueue from './components/TransferQueue';
+import useTransfers from './hooks/useTransfers';
 
 import './themes.css';
 import './globals.css';
@@ -41,7 +42,6 @@ export default function App() {
   const [serverInfo, setServerInfo] = useState(null);
   const [showQR, setShowQR]       = useState(false);
   const [showTransfers, setShowTransfers] = useState(false);
-  const [transferQueue, setTransferQueue] = useState([]);
   const [settingsTarget, setSettingsTarget] = useState('appearance');
   const [theme, toggleTheme]      = useTheme();
 
@@ -107,6 +107,15 @@ export default function App() {
       setFiles(data.files || []);
     } catch (_) {}
   }, []);
+
+  const {
+    queue: transferQueue,
+    addFiles,
+    cancel,
+    retry,
+    dismiss,
+    clearCompleted,
+  } = useTransfers(fetchFiles);
 
   useEffect(() => {
     if (phase !== 'app') return;
@@ -178,7 +187,7 @@ export default function App() {
         <main className={styles.main}>
           {tab === 'files' && (
             <>
-              <UploadZone onUploadDone={fetchFiles} onQueueChange={setTransferQueue} />
+              <UploadZone onFilesSelected={addFiles} />
               <FileList files={files} onRefresh={fetchFiles} />
             </>
           )}
@@ -217,7 +226,14 @@ export default function App() {
 
       {showQR && <QRModal onClose={() => setShowQR(false)} />}
       {showTransfers && (
-        <TransferPanel queue={transferQueue} onClose={() => setShowTransfers(false)} />
+        <TransferQueue
+          queue={transferQueue}
+          onClose={() => setShowTransfers(false)}
+          onCancel={cancel}
+          onRetry={retry}
+          onDismiss={dismiss}
+          onClearCompleted={clearCompleted}
+        />
       )}
     </ToastProvider>
   );

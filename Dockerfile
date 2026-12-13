@@ -52,4 +52,4 @@ ENV LOCALDROP_MAX_MB=500
 
 EXPOSE 5000
 
-CMD [ "gunicorn", "--bind","0.0.0.0:5000", "--timeout","1800", "--keep-alive","10", "--access-logfile","/srv/LocalDrop/logs/access.log", "--error-logfile","/srv/LocalDrop/logs/error.log", "-c","gunicorn_conf.py", "wsgi:app" ]
+CMD ["/bin/sh", "-c", "mkdir -p /srv/LocalDrop/uploads /srv/LocalDrop/logs && exec gunicorn --bind 0.0.0.0:5000 --timeout 1800 --keep-alive 10 --access-logfile /srv/LocalDrop/logs/access.log --error-logfile /srv/LocalDrop/logs/error.log -c gunicorn_conf.py wsgi:app"]

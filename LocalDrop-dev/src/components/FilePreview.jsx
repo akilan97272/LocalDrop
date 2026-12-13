@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Check, ChevronLeft, ChevronRight, Copy, Download, FileQuestion, Music, Trash2, X } from 'lucide-react';
 import { previewUrl, downloadFile, getFileVersions, restoreFileVersion } from '../api/client';
 import { useToast } from '../hooks/useToast';
+import { getPreviewType } from '../utils/fileType';
 import styles from './FilePreview.module.css';
 
 // ── Language → syntax highlight colour map (no external dep) ─────
@@ -17,11 +18,6 @@ const LANG_MAP = {
   lua: 'lua', r: 'r', m: 'matlab', jl: 'julia',
 };
 
-const IMAGE_EXTS  = new Set(['jpg','jpeg','png','gif','webp','svg','bmp','ico','avif']);
-const VIDEO_EXTS  = new Set(['mp4','webm','mov','ogg','mkv','avi']);
-const AUDIO_EXTS  = new Set(['mp3','wav','flac','aac','ogg','m4a','opus']);
-const PDF_EXTS    = new Set(['pdf']);
-const CODE_EXTS   = new Set(Object.keys(LANG_MAP));
 const MAX_TEXT_BYTES = 512 * 1024; // 512 KB — don't fetch huge files for preview
 
 function ext(name) {
@@ -29,14 +25,7 @@ function ext(name) {
 }
 
 function previewType(file) {
-  const e = ext(file.name);
-  if (IMAGE_EXTS.has(e))  return 'image';
-  if (VIDEO_EXTS.has(e))  return 'video';
-  if (AUDIO_EXTS.has(e))  return 'audio';
-  if (PDF_EXTS.has(e))    return 'pdf';
-  if (CODE_EXTS.has(e))   return 'code';
-  if (file.kind === 'text') return 'code';
-  return 'unsupported';
+  return getPreviewType(file);
 }
 
 // Uses previewUrl() from api/client — sends ?token=&inline=1 so browser renders inline
