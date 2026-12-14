@@ -11,7 +11,15 @@ export default function Header({
   onLogout,
   onTransfers,
   transferCount = 0,
+  serverInfoStatus = 'loading',
 }) {
+  const connectionAvailable = serverInfoStatus === 'available' && serverInfo;
+  const connectionText = connectionAvailable
+    ? `${serverInfo.ip}:${serverInfo.port}`
+    : serverInfoStatus === 'loading'
+      ? 'Checking connection'
+      : 'Server unavailable';
+
   return (
     <header className={styles.header}>
       <div className={styles.brand}>
@@ -20,8 +28,8 @@ export default function Header({
       </div>
 
       <div className={styles.context}>
-        <span className={styles.statusDot} />
-        <span>Network ready</span>
+        <span className={`${styles.statusDot} ${styles[serverInfoStatus]}`} />
+        <span>{connectionText}</span>
         <span className={styles.divider} />
         <span className={styles.sessionName}>{isMainSession ? 'Main session' : session}</span>
       </div>
@@ -32,12 +40,20 @@ export default function Header({
       </div>
 
       <div className={styles.controls}>
-        {serverInfo && (
-          <button className={styles.networkButton} onClick={onQR} title="Open connection QR">
-            <QrCode size={15} />
-            <span className="mono">{serverInfo.ip}:{serverInfo.port}</span>
-          </button>
-        )}
+        <button
+          className={styles.networkButton}
+          onClick={onQR}
+          title="Connect another device"
+          aria-label="Connect another device"
+        >
+          <QrCode size={15} />
+          <span className={styles.networkLabel}>Connect device</span>
+          {connectionAvailable && (
+            <span className={`${styles.networkAddress} mono`}>
+              {serverInfo.ip}:{serverInfo.port}
+            </span>
+          )}
+        </button>
         <button className={styles.iconButton} onClick={onTransfers} title="Open transfer queue">
           <CloudUpload size={17} />
           {transferCount > 0 && <span className={styles.transferBadge}>{transferCount}</span>}

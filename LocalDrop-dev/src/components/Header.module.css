@@ -45,6 +45,15 @@
   background: var(--success);
   box-shadow: 0 0 0 3px var(--success-dim);
 }
+.statusDot.loading {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-dim);
+  animation: statusPulse 1.2s ease-in-out infinite;
+}
+.statusDot.unavailable {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-dim);
+}
 .divider { width: 1px; height: 14px; background: var(--border); margin: 0 3px; }
 .sessionName { color: var(--text); font-weight: 500; }
 .controls {
@@ -69,6 +78,8 @@
   color: var(--text-secondary);
   font-size: 0.72rem;
 }
+.networkLabel { font-weight: 600; color: var(--text); }
+.networkAddress { color: var(--muted); font-size: .68rem; }
 .networkButton:hover, .iconButton:hover { background: var(--surface-elevated); border-color: var(--border-strong); }
 .iconButton {
   width: 34px;
@@ -100,8 +111,11 @@
   .context { display: none; }
   .mobileContext { display:flex; align-items:center; gap:6px; min-width:0; color:var(--text-secondary); font-size:.68rem; }
   .mobileContext > span:last-child { max-width:72px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .networkButton span { display: none; }
+  .networkLabel, .networkAddress { display: none; }
   .networkButton { width: 34px; padding: 0; justify-content: center; }
   .controls { gap:5px; }
   .logoutButton { display:none; }
+}
+@keyframes statusPulse {
+  50% { opacity: .45; }
 }

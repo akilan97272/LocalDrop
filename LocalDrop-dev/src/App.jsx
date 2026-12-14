@@ -40,6 +40,7 @@ export default function App() {
   const [tab, setTab]             = useState('files');
   const [files, setFiles]         = useState([]);
   const [serverInfo, setServerInfo] = useState(null);
+  const [serverInfoStatus, setServerInfoStatus] = useState('loading');
   const [showQR, setShowQR]       = useState(false);
   const [showTransfers, setShowTransfers] = useState(false);
   const [settingsTarget, setSettingsTarget] = useState('appearance');
@@ -108,6 +109,18 @@ export default function App() {
     } catch (_) {}
   }, []);
 
+  const refreshServerInfo = useCallback(async () => {
+    setServerInfoStatus('loading');
+    setServerInfo(null);
+    try {
+      const data = await getServerInfo();
+      setServerInfo(data);
+      setServerInfoStatus('available');
+    } catch (_) {
+      setServerInfoStatus('unavailable');
+    }
+  }, []);
+
   const {
     queue: transferQueue,
     addFiles,
@@ -120,8 +133,8 @@ export default function App() {
   useEffect(() => {
     if (phase !== 'app') return;
     fetchFiles();
-    getServerInfo().then(setServerInfo).catch(() => {});
-  }, [phase]);
+    refreshServerInfo();
+  }, [phase, fetchFiles, refreshServerInfo]);
 
   useEffect(() => {
     if (phase !== 'app' || tab !== 'files') return;
@@ -169,6 +182,7 @@ export default function App() {
           onLogout={handleLeaveSession}
           onTransfers={() => setShowTransfers(true)}
           transferCount={transferQueue.filter((item) => item.status === 'uploading').length}
+          serverInfoStatus={serverInfoStatus}
         />
 
         <TabBar
@@ -224,7 +238,16 @@ export default function App() {
         </main>
       </div>
 
-      {showQR && <QRModal onClose={() => setShowQR(false)} />}
+      {showQR && (
+        <QRModal
+          serverInfo={serverInfo}
+          serverInfoStatus={serverInfoStatus}
+          session={session}
+          isMainSession={isMainSession}
+          onRefresh={refreshServerInfo}
+          onClose={() => setShowQR(false)}
+        />
+      )}
       {showTransfers && (
         <TransferQueue
           queue={transferQueue}
